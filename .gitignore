@@ -1,0 +1,56 @@
+﻿# Secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+credentials*
+secrets*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+venv/
+.venv/
+env/
+
+# IDE and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Local databases and persistent data
+pgdata/
+postgres_data/
+database_data/
+backups/
+*.dump
+*.backup
+
+# Docker local overrides
+docker-compose.override.yml
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
