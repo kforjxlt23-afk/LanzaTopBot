@@ -142,5 +142,15 @@ def test_money_type_factory_parameters() -> None:
 
 
 def test_local_test_base_does_not_pollute_global_base() -> None:
+    import app.db.models  # noqa: F401
+
     assert LocalBase.metadata is not Base.metadata
-    assert Base.metadata.tables == {}
+    assert set(Base.metadata.tables) == {
+        "locations",
+        "sources",
+        "motorcycle_models",
+        "motorcycle_model_images",
+        "motorcycle_units",
+    }
+    assert "dummy_timestamps" not in Base.metadata.tables
+    assert "dummy_created" not in Base.metadata.tables

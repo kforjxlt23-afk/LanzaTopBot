@@ -1,8 +1,57 @@
 # CHANGELOG D-087
 
+## 2026-12-22 — Фаза 2: локации, источники, каталог, изображения, seed
+
+Выполнена только Фаза 2 D-087. Добавлены пять таблиц (`locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`), миграция `0002` и отдельная идемпотентная seed-команда `python -m app.db.seed`. API, Telegram-бот, Mini App, административная панель, бизнес-логика бронирования/расчёта цен, deep-link, runtime-хранилище и миниатюры не реализовывались. `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env*`, `assets/` и `migrations/versions/0001_enable_btree_gist.py` не изменялись. Изменения не закоммичены.
+
+### Созданные файлы
+
+- `src/app/db/models/location.py` — ORM-модель `Location`.
+- `src/app/db/models/source.py` — ORM-модель `Source`.
+- `src/app/db/models/catalog.py` — ORM-модели `MotorcycleModel`, `MotorcycleModelImage`, `MotorcycleUnit`.
+- `migrations/versions/0002_locations_sources_catalog.py` — ревизия `0002` (`down_revision = '0001'`): пять таблиц, PK/UNIQUE/CHECK/FK, partial unique `uq_locations_is_default` и `uq_motorcycle_model_images_is_primary`, обычные индексы `ix_motorcycle_model_images_model_id` и `ix_motorcycle_units_model_id`; все FK — `ON DELETE NO ACTION`; `downgrade` удаляет объекты в обратном порядке.
+- `src/app/db/seed/errors.py` — `SeedConflictError`.
+- `src/app/db/seed/locations.py` — утверждённая начальная локация `novo_mineevo`.
+- `src/app/db/seed/sources.py` — 8 утверждённых источников.
+- `src/app/db/seed/catalog.py` — 6 моделей (включая дословные описания из `PROJECT_CONTEXT.md` §3.5), 6 главных изображений с логическими `storage_key` и 9 экземпляров.
+- `src/app/db/seed/assets.py` — чтение `assets/catalog_images.json` относительно корня проекта через `pathlib`, проверка SHA-256 и разбор размеров WebP (`VP8X`, `VP8 `, `VP8L`) стандартной библиотекой без Pillow.
+- `src/app/db/seed/runner.py` — seed в одной транзакции: создаёт отсутствующие строки, пропускает совпадающие, не перезаписывает существующие; при расхождении значимых полей или конфликте unique constraints выбрасывает `SeedConflictError` с полным откатом.
+- `src/app/db/seed/cli.py`, `src/app/db/seed/__init__.py`, `src/app/db/seed/__main__.py` — CLI `python -m app.db.seed`, использующий `DatabaseSettings.from_env()`/`create_db_engine()`/`create_session_factory()`; `.env` автоматически не загружается; при ошибке печатается `Seed failed: ...` и возвращается код 1.
+- `tests/unit/test_db_phase2_models.py` — состав metadata Phase 2, колонки, ограничения и индексы ORM.
+- `tests/unit/test_seed_data.py` — константы seed, сверка шести описаний с §3.5 `PROJECT_CONTEXT.md`, проверка ассетов и размеров WebP.
+- `tests/integration/test_phase2_schema.py` — проверки колонок, ограничений, индексов, FK `NO ACTION`, CHECK/UNIQUE/partial unique и запрета удаления модели с зависимостями.
+- `tests/integration/test_phase2_seed.py` — первый и повторный seed, отсутствие перезаписи, конфликты по полям/`title`/`storage_key`/`unit_code`/partial unique, полный rollback и запуск CLI из корня проекта на Windows.
+
+### Изменённые файлы
+
+- `src/app/db/models/__init__.py` — регистрация пяти ORM-моделей Phase 2.
+- `tests/unit/test_db_naming.py`, `tests/unit/test_db_mixins_types.py` — учёт пяти таблиц Phase 2 в проверках metadata.
+- `tests/integration/test_metadata.py` — ожидания Phase 2: 5 таблиц и ревизии `0002`/`0001`.
+- `tests/integration/test_migrations.py` — integration-тест downgrade `0002 → 0001` с сохранением `btree_gist` и повторным upgrade.
+- `docs/data-model.md`, `ARCHITECTURE.md`, `PROJECT_CONTEXT.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`, `README.md` — синхронизация фактического состояния и деталей Phase 2.
+- `CHANGELOG_D087.md` — добавлен настоящий раздел.
+
+### Проверки
+
+- Unit-тесты: `.\.venv\Scripts\python.exe -m pytest -q tests/unit` — **217 passed**.
+- Integration-тесты на Windows с `TEST_DATABASE_URL` (PostgreSQL `db-test`, `127.0.0.1:5433`): **25 passed**.
+- `python -m alembic upgrade head` на отдельной временной БД: успешно; `alembic current` — `0002 (head)`.
+- `python -m alembic check`: `No new upgrade operations detected.`
+- `python -m alembic downgrade 0001` и повторный `upgrade head`: успешно; integration-тест подтверждает удаление пяти таблиц и сохранение расширения `btree_gist`.
+- Проверка изображений: все 6 WebP-файлов валидны, фактические размеры — `1400×1000`, SHA-256 совпадают с `assets/catalog_images.json`.
+- `git diff --check` — без замечаний; Docker-файлы не изменялись.
+
+### Открытые вопросы
+
+- **Q1:** механизм правила `bike_source = 'company'` требует `motorcycle_model_id` (CHECK или триггер) — не решён, срок — до Фазы 4.
+- **Q2:** nullability `requests.source_id`/`client_id`, `request_drafts.client_id`/`direction` — не решён, срок — до Фазы 4.
+- **Q5:** в части Phase 2 тип `power_hp` определён как `INTEGER NULL`; оставшиеся типы `quantity`/`hours`, `enduro_details` — не решены, срок — до Фазы 4.
+
+Фаза 3 не начиналась.
+
 ## 2026-12-22 — Фаза 1: конвенции схемы, enum'ы, матрица переходов
 
-Выполнена только Фаза 1 D-087 строго по согласованному плану. Бизнес-таблицы, миграции, seed, структура и данные БД не создавались и не изменялись; `Dockerfile`, `docker-compose.yml`, `.env*`, `config.py`, `session.py`, `main_api.py`, `api/**`, `assets/` и существующие тесты не изменялись. Изменения не закоммичены.
+Выполнена только Фаза 1 D-087 строго по согласованному плану. Бизнес-таблицы, миграции, seed, структура и данные БД не создавались и не изменялись; `Dockerfile`, `docker-compose.yml`, `.env*`, `config.py`, `session.py`, `main_api.py`, `api/**`, `assets/` и существующие тесты не изменялись. Изменения на момент выполнения не были закоммичены; впоследствии закоммичены `c9a76af` (`D087: implement phase 1 foundation`).
 
 ### Созданные файлы
 

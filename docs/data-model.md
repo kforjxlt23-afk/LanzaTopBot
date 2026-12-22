@@ -1,6 +1,6 @@
 # Модель данных D-087
 
-Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6). Документ описывает целевую схему БД; **Фаза 0 — только документация**: ORM-модели и миграции ещё не реализованы.
+Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6). Документ описывает целевую схему БД. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) реализована и проверена в рабочем дереве без коммита. Остальные таблицы D-087 ещё не реализованы.
 
 ## 1. Объём и состав
 
@@ -53,13 +53,15 @@
 
 | Поле | Тип / ограничение | Примечание |
 |---|---|---|
-| `id` | UUID PK | |
-| `code` | text NOT NULL UNIQUE | Внутренний код локации |
+| `id` | UUID PK `pk_locations` | Python `uuid4`, без server default |
+| `code` | text NOT NULL, `uq_locations_code` | Внутренний код локации |
 | `name` | text NOT NULL | Название |
 | `address_line` | text NOT NULL | Для seed: «Московская область, Дмитровский муниципальный округ, территория объединения Новое Минеево, 142» |
-| `timezone` | text NOT NULL, CHECK непустой | Для seed: `Europe/Moscow` |
-| `is_default` | boolean NOT NULL DEFAULT false | Partial unique: только одна основная локация |
-| `created_at`, `updated_at` | timestamptz NOT NULL | |
+| `timezone` | text NOT NULL, CHECK `ck_locations_timezone_not_empty` (`btrim(timezone) <> ''`) | Для seed: `Europe/Moscow` |
+| `is_default` | boolean NOT NULL DEFAULT false | Partial unique index `uq_locations_is_default` по `(is_default) WHERE is_default` |
+| `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() | ORM `updated_at` с `onupdate=now()`, без DB-триггера |
+
+Seed создаёт одну начальную локацию: `code = 'novo_mineevo'`, `name = 'Lanza Top — Новое Минеево'`, утверждённый `address_line`, `timezone = 'Europe/Moscow'`, `is_default = true`. Ограничение «должна существовать хотя бы одна default-локация» не создаётся.
 
 Часы работы в `locations` **не хранятся** (не согласованы как настройка D-087). Модель допускает несколько локаций в будущем.
 
@@ -67,30 +69,43 @@
 
 | Поле | Тип / ограничение |
 |---|---|
-| `id` | UUID PK |
-| `code` | text NOT NULL UNIQUE |
+| `id` | UUID PK `pk_sources` |
+| `code` | text NOT NULL, `uq_sources_code` |
 | `title` | text NOT NULL |
-| `deep_link_tag` | text UNIQUE NULL |
+| `deep_link_tag` | text NULL, `uq_sources_deep_link_tag` (nullable UNIQUE) |
 | `sort_order` | integer NOT NULL DEFAULT 0 |
 | `is_active` | boolean NOT NULL DEFAULT true |
-| `created_at`, `updated_at` | timestamptz NOT NULL |
+| `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() |
 
-Seed — 8 значений: `telegram`, `phone`, `whatsapp`, `max`, `avito`, `website`, `maps`, `other`. `MAX` — отдельное значение, не алиас WhatsApp.
+Seed — 8 значений в порядке `sort_order` 0–7: `telegram`/«Telegram», `phone`/«Телефон», `whatsapp`/«WhatsApp», `max`/«MAX», `avito`/«Avito», `website`/«Сайт», `maps`/«Карты», `other`/«Другое». Для всех seed-записей `is_active = true`, `deep_link_tag = NULL`. `MAX` — отдельное значение, не алиас WhatsApp. CHECK, ограничивающий `code` значениями `SourceCode`, не создаётся: справочник расширяемый.
 
 ### `motorcycle_models`
 
 | Поле | Тип / ограничение |
 |---|---|
-| `id` | UUID PK |
-| `model_key` | text NOT NULL UNIQUE |
-| `title` | text NOT NULL UNIQUE |
-| `power_hp` | numeric / integer, nullable |
-| `description` | text |
-| `hourly_price` | `NUMERIC(12,2)` NOT NULL, CHECK `>= 0` |
-| `weekend_hourly_price` | `NUMERIC(12,2)` NULL, CHECK `>= 0` |
+| `id` | UUID PK `pk_motorcycle_models` |
+| `model_key` | text NOT NULL, `uq_motorcycle_models_model_key` |
+| `title` | text NOT NULL, `uq_motorcycle_models_title` |
+| `power_hp` | `INTEGER NULL` |
+| `description` | text NULL |
+| `hourly_price` | `NUMERIC(12,2)` NOT NULL, CHECK `ck_motorcycle_models_hourly_price_non_negative` (`>= 0`) |
+| `weekend_hourly_price` | `NUMERIC(12,2)` NULL, CHECK `ck_motorcycle_models_weekend_hourly_price_non_negative` (`>= 0`) |
 | `is_active` | boolean NOT NULL DEFAULT true |
 | `sort_order` | integer NOT NULL DEFAULT 0 |
-| `created_at`, `updated_at` | timestamptz NOT NULL |
+| `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() |
+
+Начальный seed:
+
+| `model_key` | `title` | `power_hp` | `hourly_price` | `weekend_hourly_price` | Экземпляров |
+|---|---|---:|---:|---:|---:|
+| `kews_k16` | Kews K16 | 28 | 2500.00 | NULL | 3 |
+| `kayo_k1_250mx` | Kayo K1 250MX | 21 | 2000.00 | NULL | 1 |
+| `hengjian_mt250_2t` | Hengjian MT250 2T | 31 | 3500.00 | NULL | 1 |
+| `yamaha_wr250f` | Yamaha WR250F | 44 | 3500.00 | NULL | 1 |
+| `sharmax_sport_190` | Pitbike Sharmax Sport 190 | 12 | 1500.00 | 2000.00 | 2 |
+| `arctic_leopard_clouded_xe_pro_s_2026` | Arctic Leopard Clouded XE PRO S 2026 | 30 | 4000.00 | NULL | 1 |
+
+Для всех seed-моделей `is_active = true`, `sort_order = 0`. `description` переносится дословно из подтверждённых описаний `PROJECT_CONTEXT.md` §3.5 (таблица «Карточки каталога и физические экземпляры»); если подтверждённого описания нет — `NULL`; самостоятельно тексты не создаются. Для всех шести начальных моделей подтверждённые описания есть. CHECK, привязывающий `weekend_hourly_price` к конкретной модели (например, Sharmax), не создаётся.
 
 Полей `image_path`, `file_id` и аналогичных нет: сведения об изображениях хранятся только в `motorcycle_model_images`.
 
@@ -100,32 +115,58 @@ Seed — 8 значений: `telegram`, `phone`, `whatsapp`, `max`, `avito`, `w
 
 | Поле | Тип / ограничение |
 |---|---|
-| `id` | UUID PK |
-| `model_id` | UUID FK → `motorcycle_models.id` |
-| `storage_key` | text NOT NULL UNIQUE — логический ключ вида `catalog/kews-k16/main.webp` |
-| `original_filename` | text |
-| `mime_type` | text |
-| `width`, `height` | integer |
+| `id` | UUID PK `pk_motorcycle_model_images` |
+| `model_id` | UUID NOT NULL, FK → `motorcycle_models.id` `ON DELETE NO ACTION`, `fk_motorcycle_model_images_model_id_motorcycle_models` |
+| `storage_key` | text NOT NULL, `uq_motorcycle_model_images_storage_key` — логический ключ вида `catalog/kews-k16/main.webp` |
+| `original_filename` | text NULL |
+| `mime_type` | text NULL |
+| `width`, `height` | integer NULL |
 | `is_primary` | boolean NOT NULL DEFAULT false |
 | `sort_order` | integer NOT NULL DEFAULT 0 |
-| `created_at` | timestamptz NOT NULL |
+| `created_at` | timestamptz NOT NULL DEFAULT now() |
 
-Ограничения: partial unique — одна primary-запись на модель. Абсолютные пути Windows и путь `assets/` в `storage_key` не используются. `assets/catalog_images.json` — seed-источник.
+Индексы: partial unique `uq_motorcycle_model_images_is_primary` по `(model_id) WHERE is_primary` (одна primary-запись на модель); обычный `ix_motorcycle_model_images_model_id` по `(model_id)`. Наличие хотя бы одной primary-картинки у модели ограничением не требуется.
+
+Начальный seed — по одному главному изображению на модель, с явными `storage_key`:
+
+| Модель (`model_key`) | `storage_key` |
+|---|---|
+| Kews K16 (`kews_k16`) | `catalog/kews-k16/main.webp` |
+| Kayo K1 250MX (`kayo_k1_250mx`) | `catalog/kayo-k1-250mx/main.webp` |
+| Hengjian MT250 2T (`hengjian_mt250_2t`) | `catalog/hengjian-mt250-2t/main.webp` |
+| Yamaha WR250F (`yamaha_wr250f`) | `catalog/yamaha-wr250f/main.webp` |
+| Pitbike Sharmax Sport 190 (`sharmax_sport_190`) | `catalog/sharmax-sport-190/main.webp` |
+| Arctic Leopard Clouded XE PRO S 2026 (`arctic_leopard_clouded_xe_pro_s_2026`) | `catalog/arctic-leopard-clouded-xe-pro-s-2026/main.webp` |
+
+Для seed-изображений: `mime_type = 'image/webp'`, `original_filename` — точное имя исходного файла из `assets/catalog_images.json`, `width`/`height` читаются из фактического WebP во время seed (не хардкодятся), `is_primary = true`, `sort_order = 0`. Seed проверяет наличие файлов, SHA-256 по манифесту и соответствие размеров; SHA-256 в БД не хранится, файлы в runtime storage не копируются, миниатюры не создаются. Коллаж `motorcycles_catalog_reference.webp` не является изображением модели. Абсолютные пути Windows и путь `assets/` в `storage_key` не используются.
 
 ### `motorcycle_units`
 
 | Поле | Тип / ограничение |
 |---|---|
-| `id` | UUID PK |
-| `model_id` | UUID FK → `motorcycle_models.id` |
-| `unit_code` | text NOT NULL UNIQUE — внутренний код |
-| `internal_name` | text |
+| `id` | UUID PK `pk_motorcycle_units` |
+| `model_id` | UUID NOT NULL, FK → `motorcycle_models.id` `ON DELETE NO ACTION`, `fk_motorcycle_units_model_id_motorcycle_models` |
+| `unit_code` | text NOT NULL, `uq_motorcycle_units_unit_code` — внутренний код |
+| `internal_name` | text NULL |
 | `is_active` | boolean NOT NULL DEFAULT true |
-| `availability_status` | text |
-| `notes` | text |
-| `created_at`, `updated_at` | timestamptz NOT NULL |
+| `availability_status` | text NULL, без enum/CHECK |
+| `notes` | text NULL |
+| `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() |
 
-Утверждённые коды 9 экземпляров: `KEWS-K16-01`, `KEWS-K16-02`, `KEWS-K16-03`, `KAYO-K1-250MX-01`, `HENGJIAN-MT250-2T-01`, `YAMAHA-WR250F-01`, `SHARMAX-190-01`, `SHARMAX-190-02`, `ARCTIC-LEOPARD-XE-PRO-S-01`. В первоначальный seed D087 входят утверждённые 6 моделей и 9 физических экземпляров. Схема каталога (`motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`) должна позволять добавлять новые модели и экземпляры через будущую административную функциональность без изменения структуры БД. Сейчас новые модели и экземпляры не создаются.
+Индекс: обычный `ix_motorcycle_units_model_id` по `(model_id)`.
+
+Утверждённые коды 9 экземпляров и их модели:
+
+| `unit_code` | Модель |
+|---|---|
+| `KEWS-K16-01`, `KEWS-K16-02`, `KEWS-K16-03` | Kews K16 |
+| `KAYO-K1-250MX-01` | Kayo K1 250MX |
+| `HENGJIAN-MT250-2T-01` | Hengjian MT250 2T |
+| `YAMAHA-WR250F-01` | Yamaha WR250F |
+| `SHARMAX-190-01`, `SHARMAX-190-02` | Pitbike Sharmax Sport 190 |
+| `ARCTIC-LEOPARD-XE-PRO-S-01` | Arctic Leopard Clouded XE PRO S 2026 |
+
+Для всех seed-экземпляров: `is_active = true`, `availability_status = NULL`, `internal_name = NULL`, `notes = NULL`. Схема каталога (`motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`) должна позволять добавлять новые модели и экземпляры через будущую административную функциональность без изменения структуры БД. Seed создаёт только утверждённые 6 моделей и 9 экземпляров; дополнительные модели и экземпляры сейчас не создаются.
 
 ## 4. Клиенты и администраторы
 
@@ -500,9 +541,11 @@ Append-only: UPDATE и DELETE запрещены триггером.
 - `enduro_details.paid_hours BETWEEN 1 AND 7`.
 - `clients.telegram_id`, `clients.phone_normalized`, `admin_users.telegram_id` — UNIQUE nullable, без CHECK «хотя бы один».
 - `admin_users.login` UNIQUE NOT NULL; `role IN ('owner','admin')`.
-- `locations.code` UNIQUE; partial unique `is_default`.
-- `sources.code`, `sources.deep_link_tag` UNIQUE.
-- `motorcycle_models.model_key`, `title` UNIQUE; `motorcycle_units.unit_code` UNIQUE; `motorcycle_model_images.storage_key` UNIQUE + одна primary на модель.
+- `locations.code` UNIQUE; CHECK `ck_locations_timezone_not_empty`; partial unique index `uq_locations_is_default` по `(is_default) WHERE is_default`.
+- `sources.code`, `sources.deep_link_tag` UNIQUE (nullable UNIQUE допускает несколько `NULL`); CHECK по `code` не создаётся.
+- `motorcycle_models.model_key`, `title` UNIQUE; CHECK неотрицательности `hourly_price` и `weekend_hourly_price`; `power_hp` — `INTEGER NULL`.
+- `motorcycle_model_images.model_id` и `motorcycle_units.model_id` — `NOT NULL`, FK `ON DELETE NO ACTION`; обычные индексы `ix_motorcycle_model_images_model_id` и `ix_motorcycle_units_model_id`.
+- `motorcycle_units.unit_code` UNIQUE; `motorcycle_model_images.storage_key` UNIQUE + partial unique index `uq_motorcycle_model_images_is_primary` по `(model_id) WHERE is_primary`; enum/CHECK для `availability_status` не создаётся.
 - `request_participants` UNIQUE(`request_id`, `seq`); `request_motorcycles` UNIQUE(`request_id`, `model_id`).
 - `bookings.request_id` UNIQUE; `calendar_entries.booking_id` UNIQUE.
 - `calendar_entries.entry_type` — 4 значения; `status` — 4 значения; обе временные границы или обе NULL.

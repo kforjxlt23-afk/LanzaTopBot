@@ -99,6 +99,61 @@ def test_migrations_are_reversible(
     )
 
 
+def test_phase_2_downgrade_to_0001_removes_tables_and_keeps_extension(
+    fresh_database_url: URL,
+    migrations_dir: str,
+    upgrade_database,
+    downgrade_database,
+) -> None:
+    phase2_tables = {
+        "locations",
+        "sources",
+        "motorcycle_models",
+        "motorcycle_model_images",
+        "motorcycle_units",
+    }
+    upgrade_database(fresh_database_url, "head")
+    tables = {
+        _scalar(
+            fresh_database_url,
+            "SELECT tablename FROM pg_tables "
+            f"WHERE schemaname = 'public' AND tablename = '{table}'",
+        )
+        for table in phase2_tables
+    }
+    assert tables == phase2_tables
+
+    downgrade_database(fresh_database_url, "0001")
+    assert _scalar(
+        fresh_database_url,
+        "SELECT version_num FROM alembic_version",
+    ) == "0001"
+    remaining = {
+        _scalar(
+            fresh_database_url,
+            f"SELECT to_regclass('public.{table}')",
+        )
+        for table in phase2_tables
+    }
+    assert remaining == {None}
+    assert _btree_gist_installed(fresh_database_url)
+
+    upgrade_database(fresh_database_url, "head")
+    assert _scalar(
+        fresh_database_url,
+        "SELECT version_num FROM alembic_version",
+    ) == _head_revision(migrations_dir)
+    restored = {
+        _scalar(
+            fresh_database_url,
+            "SELECT tablename FROM pg_tables "
+            f"WHERE schemaname = 'public' AND tablename = '{table}'",
+        )
+        for table in phase2_tables
+    }
+    assert restored == phase2_tables
+
+
 def test_downgrade_keeps_preexisting_extension(
     fresh_database_url: URL,
     upgrade_database,

@@ -16,7 +16,9 @@
 - `Dockerfile` и `docker-compose.yml`: сервисы `db`, `migrate`, `app`, а также профиль `test` с `db-test` и `tests`;
 - unit-тесты и интеграционные тесты на изолированной тестовой PostgreSQL.
 
-Telegram-бот, worker, Mini App, административная панель, бизнес-модели и бизнес-логика ещё не реализованы. Redis и Caddy в каркас не входят.
+В рамках D-087 выполнены Фаза 0 (документация, `ce9b814`) и Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`). Фаза 2 (в рабочем дереве, не закоммичена) добавляет таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграцию `0002` и идемпотентный seed `python -m app.db.seed`.
+
+Telegram-бот, worker, Mini App, административная панель, остальные бизнес-модели и бизнес-логика ещё не реализованы. Redis и Caddy в каркас не входят.
 
 ## Требования
 
@@ -103,6 +105,23 @@ docker compose run --rm migrate alembic revision -m "new migration"
 ```
 
 Первая миграция `migrations/versions/0001_enable_btree_gist.py` в `upgrade` включает расширение `btree_gist` через `CREATE EXTENSION IF NOT EXISTS`. `downgrade` намеренно **не удаляет** расширение: оно действует на весь кластер и могло существовать до миграции, поэтому откат оставляет `btree_gist` установленным, чтобы не затронуть объекты вне ответственности миграции и другие базы кластера. Удаление расширения при необходимости выполняется отдельным осознанным административным действием. `CREATE EXTENSION` требует привилегий: в Compose пользователь `DB_USER` — суперпользователь образа PostgreSQL. При будущем разделении ролей роль миграций должна оставаться привилегированной.
+
+Миграция `migrations/versions/0002_locations_sources_catalog.py` (`revision = '0002'`, `down_revision = '0001'`) создаёт пять таблиц D-087 Фазы 2: `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, включая ограничения, FK `ON DELETE NO ACTION`, partial unique `uq_locations_is_default`/`uq_motorcycle_model_images_is_primary` и индексы `ix_motorcycle_model_images_model_id`/`ix_motorcycle_units_model_id`. `downgrade` удаляет эти таблицы и индексы в обратном порядке, не удаляя `btree_gist`.
+
+## Seed справочников и каталога
+
+Seed D-087 Фазы 2 запускается только из корня проекта на Windows; `.env` автоматически не загружается, поэтому `DB_*` нужно задать в окружении:
+
+```powershell
+$env:DB_HOST = "localhost"
+$env:DB_PORT = "5432"
+$env:DB_NAME = "lanzatop"
+$env:DB_USER = "lanzatop"
+$env:DB_PASSWORD = "..."
+.\.venv\Scripts\python.exe -m app.db.seed
+```
+
+Команда выполняется в одной транзакции: создаёт отсутствующие записи (1 локацию `novo_mineevo`, 8 источников, 6 моделей, 6 главных изображений с логическими `storage_key`, 9 экземпляров), пропускает совпадающие и никогда не перезаписывает существующие. При расхождении значимых полей или конфликте unique constraints выводится `Seed failed: ...`, возвращается ненулевой код, все изменения откатываются. Перед вставкой изображений проверяются файлы, SHA-256 по `assets/catalog_images.json` и фактические размеры WebP; SHA-256 в БД не сохраняется. Запуск seed внутри Docker в рамках Фазы 2 не поддерживается.
 
 ## Локальный запуск без Docker
 

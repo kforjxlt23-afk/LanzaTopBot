@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ExcludeConstraint, TSTZRANGE
 from sqlalchemy.exc import InvalidRequestError
 
+import app.db.models  # noqa: F401
 from app.db.base import NAMING_CONVENTION, Base
 from app.db.constraints import (
     MAX_IDENTIFIER_BYTES,
@@ -128,8 +129,14 @@ def test_empty_metadata_passes_validation() -> None:
     validate_metadata_identifiers(MetaData())
 
 
-def test_base_metadata_is_empty_in_phase_1() -> None:
-    assert Base.metadata.tables == {}
+def test_base_metadata_contains_phase_2_tables() -> None:
+    assert set(Base.metadata.tables) == {
+        "locations",
+        "sources",
+        "motorcycle_models",
+        "motorcycle_model_images",
+        "motorcycle_units",
+    }
     validate_metadata_identifiers(Base.metadata)
 
 
