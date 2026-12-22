@@ -29,9 +29,12 @@ if str(SRC_DIR) not in sys.path:
 
 from app.config import DatabaseSettings  # noqa: E402
 from app.db.base import Base  # noqa: E402
+from app.db import models  # noqa: E402,F401
+from app.db.constraints import validate_metadata_identifiers  # noqa: E402
 
 config = context.config
 target_metadata = Base.metadata
+validate_metadata_identifiers(target_metadata)
 
 
 def _normalize_url(value: object) -> str:
@@ -65,13 +68,18 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        compare_type=True,
     )
     with context.begin_transaction():
         context.run_migrations()
 
 
 def _run_migrations(connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+    )
     with context.begin_transaction():
         context.run_migrations()
 

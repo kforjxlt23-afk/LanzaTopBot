@@ -1,5 +1,56 @@
 # CHANGELOG D-087
 
+## 2026-12-22 — Фаза 1: конвенции схемы, enum'ы, матрица переходов
+
+Выполнена только Фаза 1 D-087 строго по согласованному плану. Бизнес-таблицы, миграции, seed, структура и данные БД не создавались и не изменялись; `Dockerfile`, `docker-compose.yml`, `.env*`, `config.py`, `session.py`, `main_api.py`, `api/**`, `assets/` и существующие тесты не изменялись. Изменения не закоммичены.
+
+### Созданные файлы
+
+- `src/app/domain/__init__.py` — инициализация доменного пакета.
+- `src/app/domain/errors.py` — `DomainError`, `InvalidStatusTransition`.
+- `src/app/domain/statuses.py` — утверждённые `StrEnum`: `RequestStatus`, `RequestDirection`, `BookingStatus` (общий для `bookings` и `calendar_entries`), `CalendarEntryType`, `PaymentStatus`, `PaymentAggregateStatus` (только значения VIEW), `BikeSource`, `AdminRole`, `SourceCode` (8 seed-кодов; справочник `sources` остаётся расширяемым).
+- `src/app/domain/transitions.py` — матрица переходов заявки Q-R2, `TERMINAL_REQUEST_STATUSES`, `INITIAL_REQUEST_STATUS`, `can_transition()`, `ensure_transition()`.
+- `src/app/domain/money.py` — помощники на `Decimal`: `as_decimal()`, `quantize_kopecks()`, `round_for_client()` (`ROUND_HALF_UP` до целого рубля по D-074); `float` и `bool` отклоняются.
+- `src/app/db/types.py` — фабрики типов PostgreSQL: UUID, `TIMESTAMPTZ`, `NUMERIC(12,2)` с `Decimal`, `JSONB`, `TSTZRANGE`.
+- `src/app/db/mixins.py` — `UuidPkMixin` (Python `uuid.uuid4`, Q7), `CreatedAtMixin`, `UpdatedAtMixin`, `TimestampMixin(CreatedAtMixin, UpdatedAtMixin)` без повторного объявления `created_at`; `server_default=func.now()` и `onupdate=func.now()` без DB-триггера (Q6).
+- `src/app/db/constraints.py` — `MAX_IDENTIFIER_BYTES = 63`, `ensure_identifier()` (формат SQL-идентификатора и лимит 63 байта UTF-8), `check_name()`, `exclude_name()`, `check_in()` с валидацией `column`, полного имени `ck_<table>_<rule>` и значений enum, `validate_metadata_identifiers()` для таблиц, колонок, PK, FK, UNIQUE, индексов, CHECK и EXCLUDE.
+- `src/app/db/integrity.py` — реестр только утверждённых правил `docs/data-model.md` §6/§9: append-only таблицы, неизменяемые колонки, защита версий чеков от удаления, лимит участников 1–10 с `FOR UPDATE`, правило `bike_source` с открытым механизмом (Q1), partial unique правила, EXCLUDE активных резерваций.
+- `src/app/db/models/__init__.py` — заготовка пакета ORM-моделей; бизнес-таблицы в Фазе 1 не объявлены.
+- `tests/unit/test_domain_statuses.py` — сверка значений всех `StrEnum`.
+- `tests/unit/test_domain_transitions.py` — полная матрица переходов Q-R2, запрет `new → confirmed`, терминальность, запрет самопереходов.
+- `tests/unit/test_domain_money.py` — `Decimal`-арифметика, отклонение `float`/`bool`, округление до копеек и до целого рубля.
+- `tests/unit/test_domain_layering.py` — запрет импортов БД/транспорта из доменного слоя.
+- `tests/unit/test_db_naming.py` — naming convention, `check_in()`, защита от подстановки SQL, 63 байта UTF-8, проверка имён всех типов объектов, дубликаты имён.
+- `tests/unit/test_db_mixins_types.py` — состав и отсутствие дублирования mixin'ов, DDL типов PostgreSQL, отсутствие загрязнения глобального `Base.metadata`.
+- `tests/unit/test_db_integrity.py` — соответствие реестра утверждённым правилам и корректность имён.
+- `tests/integration/test_metadata.py` — пустой `Base.metadata` в Фазе 1, `alembic check`, единственная ревизия `0001`.
+
+### Изменённые файлы
+
+- `src/app/db/base.py` — `NAMING_CONVENTION` и `MetaData(naming_convention=...)`; CHECK-имена передаются полностью (`"ck": "%(constraint_name)s"`).
+- `migrations/env.py` — импорт `app.db.models`, вызов `validate_metadata_identifiers(Base.metadata)` до `context.configure`, `compare_type=True`.
+- `TASKS.md` — отражены фактические работы Фазы 1, проверки, незакоммиченный статус и открытые вопросы Q1, Q2, Q5.
+- `CHANGELOG_D087.md` — добавлен настоящий раздел.
+
+### Проверки
+
+- Baseline до изменений: 47 unit passed; 10 integration skipped (`TEST_DATABASE_URL` не задан, PostgreSQL локально недоступен, Docker не запускался).
+- Итоговый прогон unit: **193 passed, 0 failed**.
+- Итоговый прогон integration: **2 passed, 11 skipped** (10 существующих + 1 новый `alembic check` пропущены: `TEST_DATABASE_URL` не задан, PostgreSQL недоступен; 2 новых теста metadata/ревизий прошли без БД). Интеграционные тесты против реальной PostgreSQL не выполнялись; обход через изменение архитектуры или запуск Docker не применялся.
+- `python -m alembic upgrade head --sql` — offline-генерация содержит только `0001` (`CREATE EXTENSION IF NOT EXISTS btree_gist`), новых миграций нет.
+- `alembic history` / `alembic heads` — единственная ревизия `0001`; `migrations/versions/0001_enable_btree_gist.py` не изменялся.
+- `Base.metadata.tables` — пуст; `validate_metadata_identifiers(Base.metadata)` проходит.
+- `git diff --check` — без замечаний.
+- `git status --short` — только файлы, перечисленные в разделах «Созданные файлы» и «Изменённые файлы»; рабочее дерево не коммитилось.
+
+### Открытые вопросы
+
+- **Q1:** механизм правила `bike_source = 'company'` требует `motorcycle_model_id` (CHECK или триггер) — не решён, срок — до Фазы 4.
+- **Q2:** nullability `requests.source_id`/`client_id`, `request_drafts.client_id`/`direction` — не решён, срок — до Фазы 4.
+- **Q5:** типы `power_hp`, `quantity`/`hours`, `enduro_details` — не решён, срок — до Фаз 2/4.
+
+Решения по Q1, Q2, Q5 самостоятельно не принимались. Фаза 2 не начиналась.
+
 ## 2026-12-22 — Фаза 0: синхронизация проектной документации
 
 Выполнена только Фаза 0 D-087. Рабочий код D-086, тесты, миграции, БД, Docker и docker-compose не изменялись. ORM-модели и миграции D-087 не создавались. Исторические `CHANGELOG_D068.md`–`CHANGELOG_D085.md` не изменялись.

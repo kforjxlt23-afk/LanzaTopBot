@@ -1,0 +1,37 @@
+"""Integration tests for Alembic metadata wiring on an isolated test database."""
+
+from __future__ import annotations
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy.engine import URL
+
+from app.db.base import Base
+from app.db.constraints import validate_metadata_identifiers
+
+pytestmark = pytest.mark.integration
+
+
+def test_base_metadata_is_empty_and_valid_in_phase_1() -> None:
+    assert Base.metadata.tables == {}
+    validate_metadata_identifiers(Base.metadata)
+
+
+def test_alembic_check_reports_no_pending_changes(
+    migrated_database_url: URL,
+    make_alembic_config,
+) -> None:
+    command.check(make_alembic_config(migrated_database_url))
+
+
+def test_only_phase_1_migration_exists(migrations_dir: str) -> None:
+    config = Config()
+    config.set_main_option("script_location", migrations_dir)
+    script = ScriptDirectory.from_config(config)
+
+    revisions = [revision.revision for revision in script.walk_revisions()]
+
+    assert revisions == ["0001"]
+    assert script.get_current_head() == "0001"
