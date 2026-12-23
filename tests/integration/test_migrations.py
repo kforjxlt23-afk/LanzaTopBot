@@ -154,6 +154,97 @@ def test_phase_2_downgrade_to_0001_removes_tables_and_keeps_extension(
     assert restored == phase2_tables
 
 
+def test_phase_3_downgrade_to_0002_removes_new_tables_and_keeps_phase_2(
+    fresh_database_url: URL,
+    migrations_dir: str,
+    upgrade_database,
+    downgrade_database,
+) -> None:
+    phase2_tables = {
+        "locations",
+        "sources",
+        "motorcycle_models",
+        "motorcycle_model_images",
+        "motorcycle_units",
+    }
+    phase3_tables = {"clients", "admin_users"}
+    upgrade_database(fresh_database_url, "head")
+    for table in phase2_tables | phase3_tables:
+        assert (
+            _scalar(
+                fresh_database_url,
+                f"SELECT to_regclass('public.{table}')",
+            )
+            is not None
+        )
+    _execute(
+        fresh_database_url,
+        """
+        INSERT INTO locations (id, code, name, address_line, timezone)
+        VALUES (
+            '00000000-0000-0000-0000-000000000001',
+            'phase2_keep',
+            'Phase 2 keep',
+            'Address',
+            'Europe/Moscow'
+        )
+        """,
+    )
+
+    downgrade_database(fresh_database_url, "0002")
+
+    assert _scalar(
+        fresh_database_url,
+        "SELECT version_num FROM alembic_version",
+    ) == "0002"
+    for table in phase3_tables:
+        assert (
+            _scalar(
+                fresh_database_url,
+                f"SELECT to_regclass('public.{table}')",
+            )
+            is None
+        )
+    for table in phase2_tables:
+        assert (
+            _scalar(
+                fresh_database_url,
+                f"SELECT to_regclass('public.{table}')",
+            )
+            is not None
+        )
+    assert (
+        _scalar(
+            fresh_database_url,
+            "SELECT count(*) FROM locations WHERE code = 'phase2_keep'",
+        )
+        == 1
+    )
+    assert _btree_gist_installed(fresh_database_url)
+
+    upgrade_database(fresh_database_url, "head")
+
+    assert _scalar(
+        fresh_database_url,
+        "SELECT version_num FROM alembic_version",
+    ) == _head_revision(migrations_dir)
+    for table in phase3_tables:
+        assert (
+            _scalar(
+                fresh_database_url,
+                f"SELECT to_regclass('public.{table}')",
+            )
+            is not None
+        )
+    assert (
+        _scalar(
+            fresh_database_url,
+            "SELECT count(*) FROM locations WHERE code = 'phase2_keep'",
+        )
+        == 1
+    )
+
+
 def test_downgrade_keeps_preexisting_extension(
     fresh_database_url: URL,
     upgrade_database,

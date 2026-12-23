@@ -151,6 +151,8 @@ def test_local_test_base_does_not_pollute_global_base() -> None:
         "motorcycle_models",
         "motorcycle_model_images",
         "motorcycle_units",
+        "clients",
+        "admin_users",
     }
     assert "dummy_timestamps" not in Base.metadata.tables
     assert "dummy_created" not in Base.metadata.tables

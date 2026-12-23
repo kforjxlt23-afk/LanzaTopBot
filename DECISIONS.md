@@ -168,7 +168,7 @@
 
 **Дата:** 2026-12-22
 
-**Статус:** решения утверждены заказчиком. Фаза 0 (документация) закоммичена `ce9b814`; Фаза 1 (конвенции схемы, enum'ы, матрица переходов) закоммичена `c9a76af`; Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002`, seed `python -m app.db.seed`) реализована и проверена в рабочем дереве без коммита. Остальные 19 таблиц и VIEW `request_payment_summary` ещё не реализованы; Фаза 3 не начиналась. Для `motorcycle_models.power_hp` в рамках Фазы 2 зафиксирован тип `INTEGER NULL`.
+**Статус:** решения утверждены заказчиком. Фаза 0 (документация) закоммичена `ce9b814`; Фаза 1 (конвенции схемы, enum'ы, матрица переходов) закоммичена `c9a76af`; Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002`, seed `python -m app.db.seed`) закоммичена `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) реализована и проверена в рабочем дереве без коммита. Остальные 17 таблиц и VIEW `request_payment_summary` ещё не реализованы; Фаза 4 не начиналась. Для `motorcycle_models.power_hp` в рамках Фазы 2 зафиксирован тип `INTEGER NULL`.
 
 ### Состав данных D-087
 

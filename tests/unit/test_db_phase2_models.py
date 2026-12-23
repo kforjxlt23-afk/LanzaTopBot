@@ -91,8 +91,8 @@ def _table(name: str):
     return Base.metadata.tables[name]
 
 
-def test_phase_2_metadata_has_exactly_five_valid_tables() -> None:
-    assert set(Base.metadata.tables) == PHASE2_TABLES
+def test_metadata_has_exactly_seven_valid_tables() -> None:
+    assert set(Base.metadata.tables) == PHASE2_TABLES | {"clients", "admin_users"}
     validate_metadata_identifiers(Base.metadata)
 
 

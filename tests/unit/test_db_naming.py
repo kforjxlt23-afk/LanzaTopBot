@@ -129,13 +129,15 @@ def test_empty_metadata_passes_validation() -> None:
     validate_metadata_identifiers(MetaData())
 
 
-def test_base_metadata_contains_phase_2_tables() -> None:
+def test_base_metadata_contains_phase_2_and_phase_3_tables() -> None:
     assert set(Base.metadata.tables) == {
         "locations",
         "sources",
         "motorcycle_models",
         "motorcycle_model_images",
         "motorcycle_units",
+        "clients",
+        "admin_users",
     }
     validate_metadata_identifiers(Base.metadata)
 

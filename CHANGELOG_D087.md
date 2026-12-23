@@ -1,8 +1,47 @@
 # CHANGELOG D-087
 
+## 2026-12-23 — Фаза 3: клиенты и администраторы
+
+Выполнена только Фаза 3 D-087 строго по согласованному плану. Добавлены таблицы `clients` и `admin_users`, миграция `0003`, ORM-модели и тесты. Авторизация, аутентификация, сессии, Argon2, CSRF, API, Telegram-бот, Mini App, административная панель, seed клиентов/администраторов, нормализация телефона и начальная учётная запись владельца не реализовывались. `src/app/db/seed/**`, миграции `0001`/`0002`, существующие модели Фазы 2, `Dockerfile`, `docker-compose.yml`, `.env*` и API не изменялись. Изменения находятся в рабочем дереве и не закоммичены.
+
+### Созданные файлы
+
+- `src/app/db/models/client.py` — ORM-модель `Client` (`clients`).
+- `src/app/db/models/admin_user.py` — ORM-модель `AdminUser` (`admin_users`).
+- `migrations/versions/0003_clients_admin_users.py` — ревизия `0003` (`down_revision = '0002'`): таблицы `clients` и `admin_users` с типами, nullable/defaults и ограничениями `pk_clients`, `uq_clients_telegram_id`, `uq_clients_phone_normalized`, `pk_admin_users`, `uq_admin_users_telegram_id`, `uq_admin_users_login`, `ck_admin_users_role`; без FK, лишних CHECK, индексов и seed; `downgrade` удаляет `admin_users` и `clients`.
+- `tests/unit/test_db_phase3_models.py` — состав metadata из 7 таблиц, колонки, типы, nullable, defaults, имена и состав ограничений, CHECK роли, отсутствие лишних CHECK/FK/индексов.
+- `tests/integration/test_phase3_schema.py` — проверки реальной схемы PostgreSQL: колонки, типы, nullable, defaults, ограничения, индексы, отсутствие FK/лишних CHECK, пустые таблицы после миграции, вставка клиента только с `first_name`, несколько NULL в nullable unique, привязка `telegram_id` позднее, дубликаты и обязательные поля, роли `owner`/`admin`, недопустимая роль.
+
+### Изменённые файлы
+
+- `src/app/db/models/__init__.py` — регистрация `Client` и `AdminUser`.
+- `tests/unit/test_db_naming.py`, `tests/unit/test_db_mixins_types.py`, `tests/unit/test_db_phase2_models.py` — учёт двух таблиц Фазы 3 в проверках полного состава metadata с сохранением проверок Фаз 1–2.
+- `tests/integration/test_metadata.py` — ожидания: 7 таблиц, ревизии `0003`/`0002`/`0001`, head `0003`.
+- `tests/integration/test_phase2_schema.py` — учёт таблиц Фазы 3 в проверке полного списка таблиц БД.
+- `tests/integration/test_migrations.py` — integration-тест downgrade `0003 → 0002` с сохранением таблиц Фазы 2 и `btree_gist` и повторным `upgrade head`.
+- `TASKS.md`, `CHANGELOG_D087.md`, `AGENTS.md`, `DECISIONS.md`, `ARCHITECTURE.md`, `docs/data-model.md`, `PROJECT_CONTEXT.md`, `README.md` — синхронизация фактического статуса Фаз 2–3.
+- `CHANGELOG_D087.md` — добавлен настоящий раздел.
+
+### Проверки
+
+- Unit-тесты: `.\.venv\Scripts\python.exe -m pytest -q tests/unit` — **227 passed**.
+- Integration-тесты на Windows с `TEST_DATABASE_URL` (PostgreSQL `db-test`, `127.0.0.1:5433`): **31 passed**.
+- `python -m alembic upgrade head` на отдельной временной БД: `0003 (head)`.
+- `python -m alembic check`: `No new upgrade operations detected.`
+- `python -m alembic downgrade 0002` — `0002`; повторный `python -m alembic upgrade head` — `0003 (head)`; integration-тест подтверждает удаление `clients`/`admin_users`, сохранение таблиц Фазы 2, данных `locations` и расширения `btree_gist`.
+- `git diff --check` — без замечаний; Docker-файлы, seed и миграции `0001`/`0002` не изменялись.
+
+### Открытые вопросы
+
+- **Q1:** механизм правила `bike_source = 'company'` требует `motorcycle_model_id` (CHECK или триггер) — не решён, срок — до Фазы 4.
+- **Q2:** nullability `requests.source_id`/`client_id`, `request_drafts.client_id`/`direction` — не решён, срок — до Фазы 4.
+- **Q5:** в части Фазы 2 тип `power_hp` определён как `INTEGER NULL`; оставшиеся типы `quantity`/`hours`, `enduro_details` — не решены, срок — до Фазы 4.
+
+Фаза 4 не начиналась.
+
 ## 2026-12-22 — Фаза 2: локации, источники, каталог, изображения, seed
 
-Выполнена только Фаза 2 D-087. Добавлены пять таблиц (`locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`), миграция `0002` и отдельная идемпотентная seed-команда `python -m app.db.seed`. API, Telegram-бот, Mini App, административная панель, бизнес-логика бронирования/расчёта цен, deep-link, runtime-хранилище и миниатюры не реализовывались. `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env*`, `assets/` и `migrations/versions/0001_enable_btree_gist.py` не изменялись. Изменения не закоммичены.
+Выполнена только Фаза 2 D-087. Добавлены пять таблиц (`locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`), миграция `0002` и отдельная идемпотентная seed-команда `python -m app.db.seed`. API, Telegram-бот, Mini App, административная панель, бизнес-логика бронирования/расчёта цен, deep-link, runtime-хранилище и миниатюры не реализовывались. `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env*`, `assets/` и `migrations/versions/0001_enable_btree_gist.py` не изменялись. На момент выполнения изменения не были закоммичены; впоследствии закоммичены `75a7ec6` (`D087: implement phase 2 catalog and seed`).
 
 ### Созданные файлы
 
@@ -47,7 +86,7 @@
 - **Q2:** nullability `requests.source_id`/`client_id`, `request_drafts.client_id`/`direction` — не решён, срок — до Фазы 4.
 - **Q5:** в части Phase 2 тип `power_hp` определён как `INTEGER NULL`; оставшиеся типы `quantity`/`hours`, `enduro_details` — не решены, срок — до Фазы 4.
 
-Фаза 3 не начиналась.
+На момент завершения Фазы 2 Фаза 3 не начиналась.
 
 ## 2026-12-22 — Фаза 1: конвенции схемы, enum'ы, матрица переходов
 

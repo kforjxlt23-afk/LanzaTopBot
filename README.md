@@ -16,7 +16,7 @@
 - `Dockerfile` и `docker-compose.yml`: сервисы `db`, `migrate`, `app`, а также профиль `test` с `db-test` и `tests`;
 - unit-тесты и интеграционные тесты на изолированной тестовой PostgreSQL.
 
-В рамках D-087 выполнены Фаза 0 (документация, `ce9b814`) и Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`). Фаза 2 (в рабочем дереве, не закоммичена) добавляет таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграцию `0002` и идемпотентный seed `python -m app.db.seed`.
+В рамках D-087 выполнены Фаза 0 (документация, `ce9b814`), Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`) и Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и идемпотентный seed `python -m app.db.seed`, коммит `75a7ec6`). Фаза 3 добавляет таблицы `clients` и `admin_users` и миграцию `0003`; изменения Фазы 3 находятся в рабочем дереве и не закоммичены.
 
 Telegram-бот, worker, Mini App, административная панель, остальные бизнес-модели и бизнес-логика ещё не реализованы. Redis и Caddy в каркас не входят.
 
@@ -107,6 +107,8 @@ docker compose run --rm migrate alembic revision -m "new migration"
 Первая миграция `migrations/versions/0001_enable_btree_gist.py` в `upgrade` включает расширение `btree_gist` через `CREATE EXTENSION IF NOT EXISTS`. `downgrade` намеренно **не удаляет** расширение: оно действует на весь кластер и могло существовать до миграции, поэтому откат оставляет `btree_gist` установленным, чтобы не затронуть объекты вне ответственности миграции и другие базы кластера. Удаление расширения при необходимости выполняется отдельным осознанным административным действием. `CREATE EXTENSION` требует привилегий: в Compose пользователь `DB_USER` — суперпользователь образа PostgreSQL. При будущем разделении ролей роль миграций должна оставаться привилегированной.
 
 Миграция `migrations/versions/0002_locations_sources_catalog.py` (`revision = '0002'`, `down_revision = '0001'`) создаёт пять таблиц D-087 Фазы 2: `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, включая ограничения, FK `ON DELETE NO ACTION`, partial unique `uq_locations_is_default`/`uq_motorcycle_model_images_is_primary` и индексы `ix_motorcycle_model_images_model_id`/`ix_motorcycle_units_model_id`. `downgrade` удаляет эти таблицы и индексы в обратном порядке, не удаляя `btree_gist`.
+
+Миграция `migrations/versions/0003_clients_admin_users.py` (`revision = '0003'`, `down_revision = '0002'`) создаёт таблицы `clients` и `admin_users` с ограничениями `pk_clients`, `uq_clients_telegram_id`, `uq_clients_phone_normalized`, `pk_admin_users`, `uq_admin_users_telegram_id`, `uq_admin_users_login`, `ck_admin_users_role`. Начальные записи и администратор по умолчанию не создаются. `downgrade` удаляет `admin_users` и `clients`, не затрагивая таблицы Фазы 2 и `btree_gist`.
 
 ## Seed справочников и каталога
 
