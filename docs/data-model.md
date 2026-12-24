@@ -1,6 +1,6 @@
 # Модель данных D-087
 
-Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6). Документ описывает целевую схему БД. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) — коммит `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — коммит `c3512a1`. Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) реализована и проверена в рабочем дереве без коммита; реализовано 17 из 24 таблиц. Оставшиеся 7 таблиц (`bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, `payments`, `payment_history`, `receipts`) и VIEW `request_payment_summary` D-087 ещё не реализованы; вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4.
+Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6). Документ описывает целевую схему БД. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) — коммит `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — коммит `c3512a1`; Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) — коммит `24a8b17`. Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`) реализована и проверена в рабочем дереве без коммита; реализована 21 из 24 таблиц. Оставшиеся 3 таблицы (`payments`, `payment_history`, `receipts`) и VIEW `request_payment_summary` D-087 ещё не реализованы; вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4.
 
 ## 1. Объём и состав
 
@@ -372,7 +372,7 @@ Append-only: UPDATE и DELETE запрещены триггером. Матри�
 | Поле | Тип / ограничение |
 |---|---|
 | `id` | UUID PK |
-| `entry_type` | text NOT NULL, CHECK `IN ('enduro_booking','service_visit','manual_note','manual_unit_block')` |
+| `entry_type` | text NOT NULL, CHECK `IN ('enduro_booking','service_visit','manual_note','manual_unit_block')`; CHECK-матрица привязок: `enduro_booking` → `request_id` и `booking_id` NOT NULL; `service_visit` → `request_id` NOT NULL, `booking_id` NULL; `manual_note`/`manual_unit_block` → оба NULL |
 | `request_id` | UUID NULL FK → `requests.id` |
 | `booking_id` | UUID UNIQUE NULL FK → `bookings.id` |
 | `location_id` | UUID NOT NULL FK → `locations.id` |
@@ -388,7 +388,7 @@ Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_s
 |---|---|
 | `id` | UUID PK |
 | `unit_id` | UUID NOT NULL FK → `motorcycle_units.id` |
-| `period` | `TSTZRANGE` NOT NULL, полуоткрытый `[)` |
+| `period` | `TSTZRANGE` NOT NULL, CHECK `NOT isempty(period) AND lower_inc(period) AND NOT upper_inc(period)` (непустой полуоткрытый `[)`) |
 | `source_type` | text NOT NULL, CHECK `IN ('enduro_booking','manual_block')` |
 | `booking_id` | UUID NULL FK → `bookings.id` |
 | `calendar_entry_id` | UUID NULL FK → `calendar_entries.id` |
@@ -397,7 +397,7 @@ Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_s
 
 Ограничения:
 - CHECK: ровно один источник — `booking_id` или `calendar_entry_id`.
-- EXCLUDE: `USING gist (unit_id WITH =, period WITH &&) WHERE (released_at IS NULL)`.
+- EXCLUDE `ex_motorcycle_reservations_unit_period`: `USING gist (unit_id WITH =, period WITH &&) WHERE (released_at IS NULL)`.
 - `released_at` — маркер досрочного освобождения (отмены), а не истечения срока.
 
 ### `booking_status_history`
@@ -412,7 +412,7 @@ Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_s
 | `changed_by_admin_id` | UUID NULL FK → `admin_users.id` |
 | `comment` | text |
 
-Append-only: UPDATE и DELETE запрещены триггером.
+Append-only: UPDATE и DELETE запрещены триггером `trg_booking_status_history_append_only` (`BEFORE UPDATE OR DELETE`, SQLSTATE `check_violation`, текст `booking_status_history is append-only`). Матрица допустимых переходов в БД не дублируется.
 
 ### Логика статусов и резерваций
 
@@ -561,11 +561,12 @@ Append-only: UPDATE и DELETE запрещены триггером.
 - `request_finance`: CHECK `total_amount >= 0`, CHECK `prepayment_amount >= 0 AND prepayment_amount <= total_amount`.
 - `request_status_history`: CHECK `to_status` входит в 5 статусов заявки; CHECK `from_status IS NULL OR from_status` входит в те же 5 статусов.
 - `bookings.request_id` UNIQUE; `calendar_entries.booking_id` UNIQUE.
-- `calendar_entries.entry_type` — 4 значения; `status` — 4 значения; обе временные границы или обе NULL.
+- `calendar_entries.entry_type` — 4 значения; `status` — 4 значения; обе временные границы или обе NULL; `end_at > start_at` при наличии; CHECK-матрица привязок по `entry_type`.
+- `booking_status_history.from_status` NULL или одно из 4 значений статуса брони; `to_status` — одно из 4 значений; матрица переходов не дублируется.
 - `payments.amount > 0`; `status` — 3 значения; денежные `NUMERIC(12,2) >= 0`; `prepayment_amount <= total_amount`.
 - `receipts` UNIQUE(`receipt_group_id`, `version_no`), partial unique текущей версии группы и платежа.
 - `request_drafts.expires_at > created_at`; `direction IN ('enduro','service')`; `requests.direction` и `request_drafts.direction` независимы от наличия строки `enduro_details`/`service_details` — соответствие обеспечивает приложение без DB-триггеров/CHECK.
-- `motorcycle_reservations`: ровно один источник; EXCLUDE по активным резервациям.
+- `motorcycle_reservations`: `source_type IN ('enduro_booking','manual_block')`; ровно один источник (`enduro_booking` → `booking_id` NOT NULL, `calendar_entry_id` NULL; `manual_block` → `calendar_entry_id` NOT NULL, `booking_id` NULL); CHECK непустого полуоткрытого периода `[)`; EXCLUDE по активным резервациям.
 
 ## 10. Связи
 

@@ -16,7 +16,7 @@
 - `Dockerfile` и `docker-compose.yml`: сервисы `db`, `migrate`, `app`, а также профиль `test` с `db-test` и `tests`;
 - unit-тесты и интеграционные тесты на изолированной тестовой PostgreSQL.
 
-В рамках D-087 выполнены Фаза 0 (документация, `ce9b814`), Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`), Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и идемпотентный seed `python -m app.db.seed`, коммит `75a7ec6`) и Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`, коммит `c3512a1`). Фаза 4 добавляет десять таблиц заявок, черновиков, участников, финансов и истории, миграцию `0004` и нумерацию `YYYY-NNNNNN`; изменения Фазы 4 находятся в рабочем дереве и не закоммичены. Реализовано 17 из 24 таблиц D-087.
+В рамках D-087 выполнены Фаза 0 (документация, `ce9b814`), Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`), Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и идемпотентный seed `python -m app.db.seed`, коммит `75a7ec6`), Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`, коммит `c3512a1`) и Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004` и нумерация `YYYY-NNNNNN`, коммит `24a8b17`). Фаза 5 добавляет таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history` и миграцию `0005`; изменения Фазы 5 находятся в рабочем дереве и не закоммичены. Реализовано 21 из 24 таблиц D-087; остаются `payments`, `payment_history`, `receipts` и VIEW `request_payment_summary`.
 
 Telegram-бот, worker, Mini App, административная панель, остальные бизнес-модели и бизнес-логика ещё не реализованы. Redis и Caddy в каркас не входят.
 
@@ -109,6 +109,10 @@ docker compose run --rm migrate alembic revision -m "new migration"
 Миграция `migrations/versions/0002_locations_sources_catalog.py` (`revision = '0002'`, `down_revision = '0001'`) создаёт пять таблиц D-087 Фазы 2: `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, включая ограничения, FK `ON DELETE NO ACTION`, partial unique `uq_locations_is_default`/`uq_motorcycle_model_images_is_primary` и индексы `ix_motorcycle_model_images_model_id`/`ix_motorcycle_units_model_id`. `downgrade` удаляет эти таблицы и индексы в обратном порядке, не удаляя `btree_gist`.
 
 Миграция `migrations/versions/0003_clients_admin_users.py` (`revision = '0003'`, `down_revision = '0002'`) создаёт таблицы `clients` и `admin_users` с ограничениями `pk_clients`, `uq_clients_telegram_id`, `uq_clients_phone_normalized`, `pk_admin_users`, `uq_admin_users_telegram_id`, `uq_admin_users_login`, `ck_admin_users_role`. Начальные записи и администратор по умолчанию не создаются. `downgrade` удаляет `admin_users` и `clients`, не затрагивая таблицы Фазы 2 и `btree_gist`.
+
+Миграция `migrations/versions/0004_requests.py` (`revision = '0004'`, `down_revision = '0003'`) создаёт десять таблиц заявок, черновиков, участников, финансов и истории с PK/UNIQUE/CHECK/FK `ON DELETE NO ACTION`, индексами, append-only триггером `request_status_history` и триггерами ограничения участников 1–10 для эндуро. `downgrade` удаляет объекты Фазы 4 в обратном порядке, сохраняя таблицы Фаз 2–3 и `btree_gist`.
+
+Миграция `migrations/versions/0005_bookings_calendar_reservations.py` (`revision = '0005'`, `down_revision = '0004'`) создаёт таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, CHECK-матрицы привязок и периода `[)`, EXCLUDE `ex_motorcycle_reservations_unit_period` (`WHERE released_at IS NULL`), семь дополнительных индексов, append-only функцию `prevent_booking_status_history_mutation()` и триггер `trg_booking_status_history_append_only`. `downgrade` удаляет триггер, функцию, индексы и таблицы в обратном порядке, сохраняя данные Фаз 2–4 и `btree_gist`.
 
 ## Seed справочников и каталога
 

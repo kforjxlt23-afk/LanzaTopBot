@@ -37,6 +37,13 @@ PHASE4_TABLES = {
     "request_status_history",
 }
 
+PHASE5_TABLES = {
+    "bookings",
+    "calendar_entries",
+    "motorcycle_reservations",
+    "booking_status_history",
+}
+
 
 def _fetchall(
     url: URL,
@@ -99,7 +106,7 @@ def test_phase_2_tables_and_columns_exist(migrated_database_url: URL) -> None:
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
         )
     }
-    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | {
+    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | {
         "alembic_version"
     }
 

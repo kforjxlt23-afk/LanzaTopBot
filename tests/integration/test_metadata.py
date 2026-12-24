@@ -15,7 +15,7 @@ from app.db.constraints import validate_metadata_identifiers
 pytestmark = pytest.mark.integration
 
 
-def test_base_metadata_contains_phase_2_and_phase_3_tables_and_is_valid() -> None:
+def test_base_metadata_contains_all_registered_tables_and_is_valid() -> None:
     assert set(Base.metadata.tables) == {
         "locations",
         "sources",
@@ -34,6 +34,10 @@ def test_base_metadata_contains_phase_2_and_phase_3_tables_and_is_valid() -> Non
         "request_price_lines",
         "request_finance",
         "request_status_history",
+        "bookings",
+        "calendar_entries",
+        "motorcycle_reservations",
+        "booking_status_history",
     }
     validate_metadata_identifiers(Base.metadata)
 
@@ -45,12 +49,12 @@ def test_alembic_check_reports_no_pending_changes(
     command.check(make_alembic_config(migrated_database_url))
 
 
-def test_only_migrations_through_phase_4_exist(migrations_dir: str) -> None:
+def test_only_migrations_through_phase_5_exist(migrations_dir: str) -> None:
     config = Config()
     config.set_main_option("script_location", migrations_dir)
     script = ScriptDirectory.from_config(config)
 
     revisions = [revision.revision for revision in script.walk_revisions()]
 
-    assert revisions == ["0004", "0003", "0002", "0001"]
-    assert script.get_current_head() == "0004"
+    assert revisions == ["0005", "0004", "0003", "0002", "0001"]
+    assert script.get_current_head() == "0005"

@@ -91,7 +91,7 @@ def _table(name: str):
     return Base.metadata.tables[name]
 
 
-def test_metadata_has_exactly_seventeen_valid_tables() -> None:
+def test_metadata_has_exactly_twenty_one_valid_tables() -> None:
     assert set(Base.metadata.tables) == PHASE2_TABLES | {
         "clients",
         "admin_users",
@@ -105,6 +105,10 @@ def test_metadata_has_exactly_seventeen_valid_tables() -> None:
         "request_price_lines",
         "request_finance",
         "request_status_history",
+        "bookings",
+        "calendar_entries",
+        "motorcycle_reservations",
+        "booking_status_history",
     }
     validate_metadata_identifiers(Base.metadata)
 

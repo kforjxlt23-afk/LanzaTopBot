@@ -163,6 +163,10 @@ def test_local_test_base_does_not_pollute_global_base() -> None:
         "request_price_lines",
         "request_finance",
         "request_status_history",
+        "bookings",
+        "calendar_entries",
+        "motorcycle_reservations",
+        "booking_status_history",
     }
     assert "dummy_timestamps" not in Base.metadata.tables
     assert "dummy_created" not in Base.metadata.tables

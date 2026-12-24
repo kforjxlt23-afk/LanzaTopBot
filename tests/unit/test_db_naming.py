@@ -129,7 +129,7 @@ def test_empty_metadata_passes_validation() -> None:
     validate_metadata_identifiers(MetaData())
 
 
-def test_base_metadata_contains_phase_2_and_phase_3_tables() -> None:
+def test_base_metadata_contains_all_registered_phase_tables() -> None:
     assert set(Base.metadata.tables) == {
         "locations",
         "sources",
@@ -148,6 +148,10 @@ def test_base_metadata_contains_phase_2_and_phase_3_tables() -> None:
         "request_price_lines",
         "request_finance",
         "request_status_history",
+        "bookings",
+        "calendar_entries",
+        "motorcycle_reservations",
+        "booking_status_history",
     }
     validate_metadata_identifiers(Base.metadata)
 

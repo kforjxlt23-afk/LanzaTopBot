@@ -37,6 +37,12 @@ PHASE4_TABLES = {
     "request_finance",
     "request_status_history",
 }
+PHASE5_TABLES = {
+    "bookings",
+    "calendar_entries",
+    "motorcycle_reservations",
+    "booking_status_history",
+}
 
 
 def _fetchall(
@@ -275,7 +281,7 @@ def test_phase_4_tables_columns_and_defaults(
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
         )
     }
-    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | {
+    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | {
         "alembic_version"
     }
 
@@ -1628,7 +1634,7 @@ def test_downgrade_0004_to_0003_and_reupgrade(
     upgrade_database,
     downgrade_database,
 ) -> None:
-    upgrade_database(fresh_database_url, "head")
+    upgrade_database(fresh_database_url, "0004")
     url = fresh_database_url
     ids = _seed_request_dependencies(url)
 
@@ -1670,7 +1676,7 @@ def test_downgrade_0004_to_0003_and_reupgrade(
         "SELECT count(*) FROM pg_extension WHERE extname = 'btree_gist'",
     ) == 1
 
-    upgrade_database(url, "head")
+    upgrade_database(url, "0004")
     assert _scalar(url, "SELECT version_num FROM alembic_version") == "0004"
     for table in PHASE4_TABLES:
         assert _scalar(url, f"SELECT to_regclass('public.{table}')") is not None

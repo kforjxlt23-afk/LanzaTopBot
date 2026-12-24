@@ -1,8 +1,38 @@
 # CHANGELOG D-087
 
+## 2026-12-24 — Фаза 5: брони, календарь, резервации, история броней
+
+Выполнена только Фаза 5 D-087. Добавлены четыре таблицы предметной модели броней, календаря, резерваций и истории статусов броней, миграция `0005`, ORM-модели и unit/integration/race-тесты. Авторизация, Telegram-бот, Mini App, административная панель, Google Calendar, платёжные интеграции, файловое хранилище, сервисы бизнес-логики, проверка доступности и бизнес-процессы не реализовывались. `Dockerfile`, `docker-compose.yml`, `.env*`, `src/app/db/seed/**`, зависимости, миграции `0001`–`0004`, существующие модели Фаз 2–4 и API не изменялись. Изменения находятся в рабочем дереве и не закоммичены; Фаза 6 не начиналась.
+
+### Созданные файлы
+
+- `src/app/db/models/booking.py` — ORM-модель `Booking` (`bookings`) с уникальным `request_id`, FK на `requests`/`admin_users` `ON DELETE NO ACTION`, CHECK `paid_end > paid_start` и статусами брони.
+- `src/app/db/models/calendar.py` — ORM-модель `CalendarEntry` (`calendar_entries`) с CHECK типов `enduro_booking`/`service_visit`/`manual_note`/`manual_unit_block`, матрицей привязок, парными границами и `end_at > start_at` при наличии, а также индексами `ix_calendar_entries_request_id`, `ix_calendar_entries_location_id_start_at`.
+- `src/app/db/models/reservation.py` — ORM-модель `MotorcycleReservation` (`motorcycle_reservations`) с `TSTZRANGE`, CHECK `NOT isempty(period) AND lower_inc(period) AND NOT upper_inc(period)`, ровно одним источником и EXCLUDE `ex_motorcycle_reservations_unit_period` `USING gist (unit_id WITH =, period WITH &&) WHERE released_at IS NULL`; индексы `ix_motorcycle_reservations_unit_id`, частичные `ix_motorcycle_reservations_booking_id` и `ix_motorcycle_reservations_calendar_entry_id`.
+- `src/app/db/models/booking_history.py` — ORM-модель `BookingStatusHistory` (`booking_status_history`) с FK `ON DELETE NO ACTION`, CHECK статусов без матрицы переходов и индексами `ix_booking_status_history_booking_id_changed_at`, `ix_booking_status_history_changed_by_admin_id`.
+- `migrations/versions/0005_bookings_calendar_reservations.py` — ревизия `0005` (`down_revision = '0004'`): четыре таблицы, ограничения, семь дополнительных индексов, функция `prevent_booking_status_history_mutation()` и триггер `trg_booking_status_history_append_only` (`BEFORE UPDATE OR DELETE`, SQLSTATE `check_violation`, текст `booking_status_history is append-only`); `downgrade` удаляет триггер, функцию, индексы и таблицы в обратном порядке без `CASCADE` и без удаления `btree_gist`.
+- `tests/unit/test_db_phase5_models.py` — 15 unit-тестов моделей, ограничений, EXCLUDE, индексов, FK `NO ACTION`, типов и timestamps.
+- `tests/integration/test_phase5_schema.py` — проверки PostgreSQL: таблицы/колонки/типы/defaults, ограничения/индексы/триггер/функция, пустые таблицы; CHECK/UNIQUE/FK и запрет удаления родителей; матрица `calendar_entries` и `motorcycle_reservations`; период `[)`; EXCLUDE для одного/разных экземпляров и соприкасающихся интервалов; освобождение по `released_at` и сохранение резервации при `completed`; append-only UPDATE/DELETE и допустимость INSERT; конкурентные пересекающиеся и соседние резервации; downgrade `0005 → 0004` с сохранением данных Фаз 2–4 и `btree_gist`, повторный upgrade.
+
+### Изменённые файлы
+
+- `src/app/db/models/__init__.py` — регистрация четырёх моделей Фазы 5, всего 21 таблица.
+- `tests/unit/test_db_naming.py`, `tests/unit/test_db_mixins_types.py`, `tests/unit/test_db_phase2_models.py`, `tests/unit/test_db_phase3_models.py`, `tests/unit/test_db_phase4_models.py` — ожидания exact-set 21 таблицы.
+- `tests/integration/test_metadata.py` — 21 таблица, ревизии `0005`–`0001`, head `0005`.
+- `tests/integration/test_phase2_schema.py`, `tests/integration/test_phase3_schema.py`, `tests/integration/test_phase4_schema.py` — учёт таблиц Фазы 5 в полном списке таблиц БД; downgrade-тест Фазы 4 явно использует ревизию `0004`.
+- `AGENTS.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `PROJECT_CONTEXT.md`, `README.md`, `TASKS.md`, `docs/data-model.md`, `CHANGELOG_D087.md` — синхронизация фактического статуса Фаз 4–5, состава 21 таблицы из 24 и оставшихся `payments`, `payment_history`, `receipts`, VIEW `request_payment_summary`.
+
+### Проверки
+
+- Unit-тесты: `.\.venv\Scripts\python.exe -m pytest tests/unit -q` — **276 passed**.
+- Integration-тесты на Windows с `TEST_DATABASE_URL` (PostgreSQL `db-test`, `127.0.0.1:5433`, маркер `lanzatop.environment = 'test'`): `.\.venv\Scripts\python.exe -m pytest -m integration -q` — **55 passed**.
+- `alembic upgrade head` — `0005`; `alembic check` — `No new upgrade operations detected.`; `alembic downgrade 0004` — `0004`; повторный `alembic upgrade head` — `0005`; повторный `alembic check` — `No new upgrade operations detected.`
+- Integration-тест downgrade `0005 → 0004` и повторный upgrade `head`: успешно; таблицы Фазы 5, функция и триггер удалены, данные Фаз 2–4 и расширение `btree_gist` сохранены, после повторного upgrade таблицы Фазы 5 пусты.
+- `git diff --check` — без ошибок пробелов; рабочее дерево не коммитилось.
+
 ## 2026-12-23 — Фаза 4: заявки, черновики, участники, финансы, нумерация, история
 
-Выполнена только Фаза 4 D-087. Добавлены десять таблиц предметной модели заявок, миграция `0004`, ORM-модели, модуль атомарной нумерации и unit/integration/race-тесты. Авторизация, Telegram-бот, Mini App, административная панель, Google Calendar, платёжные интеграции, файловое хранилище, FSM, проверка доступности, автоподбор техники и бизнес-процессы не реализовывались. `Dockerfile`, `docker-compose.yml`, `.env*`, `src/app/db/seed/**`, миграции `0001`–`0003`, существующие модели Фаз 2–3 и API не изменялись. Изменения находятся в рабочем дереве и не закоммичены.
+Выполнена только Фаза 4 D-087. Добавлены десять таблиц предметной модели заявок, миграция `0004`, ORM-модели, модуль атомарной нумерации и unit/integration/race-тесты. Авторизация, Telegram-бот, Mini App, административная панель, Google Calendar, платёжные интеграции, файловое хранилище, FSM, проверка доступности, автоподбор техники и бизнес-процессы не реализовывались. `Dockerfile`, `docker-compose.yml`, `.env*`, `src/app/db/seed/**`, миграции `0001`–`0003`, существующие модели Фаз 2–3 и API не изменялись. На момент выполнения изменения находились в рабочем дереве и не были закоммичены; впоследствии закоммичены `24a8b17` (`D087: complete phase 4 requests`).
 
 ### Закрытые вопросы Q1, Q2, Q5
 
@@ -40,7 +70,7 @@
 - Integration-тесты на Windows с `TEST_DATABASE_URL` (PostgreSQL `db-test`, `127.0.0.1:5433`, маркер `lanzatop.environment = 'test'`): **44 passed**.
 - Integration-тест `alembic check` — `No new upgrade operations detected.`
 - Integration-тест downgrade `0004 → 0003` и повторный upgrade `head`: успешно; таблицы Фазы 4 и их функции удалены, данные `clients`/`admin_users` и расширение `btree_gist` сохранены, после повторного upgrade таблицы Фазы 4 пусты.
-- `git diff --check` — без ошибок пробелов; рабочее дерево не коммитилось.
+- `git diff --check` — без ошибок пробелов; на момент выполнения рабочее дерево не коммитилось; впоследствии Фаза 4 закоммичена `24a8b17` (`D087: complete phase 4 requests`).
 
 ## 2026-12-23 — Фаза 3: клиенты и администраторы
 
