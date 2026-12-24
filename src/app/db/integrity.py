@@ -52,7 +52,7 @@ PARTICIPANT_LIMIT = ParticipantLimitRule(
 
 @dataclass(frozen=True, slots=True)
 class BikeSourceRule:
-    """Approved company-bike rule; mechanism is still open (Q1)."""
+    """Approved company-bike rule, enforced by a CHECK constraint (Phase 4)."""
 
     table: str
     column: str
@@ -66,7 +66,7 @@ BIKE_SOURCE_RULE = BikeSourceRule(
     table="request_participants",
     column="bike_source",
     rule="bike_source = 'company' requires motorcycle_model_id",
-    mechanism="TBD (Q1 open: CHECK or trigger)",
+    mechanism="CHECK ck_request_participants_company_requires_model (resolved in Phase 4)",
     phase=4,
     doc_ref="docs/data-model.md section 5, section 9",
 )

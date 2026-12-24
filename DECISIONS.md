@@ -168,7 +168,7 @@
 
 **Дата:** 2026-12-22
 
-**Статус:** решения утверждены заказчиком. Фаза 0 (документация) закоммичена `ce9b814`; Фаза 1 (конвенции схемы, enum'ы, матрица переходов) закоммичена `c9a76af`; Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002`, seed `python -m app.db.seed`) закоммичена `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) реализована и проверена в рабочем дереве без коммита. Остальные 17 таблиц и VIEW `request_payment_summary` ещё не реализованы; Фаза 4 не начиналась. Для `motorcycle_models.power_hp` в рамках Фазы 2 зафиксирован тип `INTEGER NULL`.
+**Статус:** решения утверждены заказчиком. Фаза 0 (документация) закоммичена `ce9b814`; Фаза 1 (конвенции схемы, enum'ы, матрица переходов) закоммичена `c9a76af`; Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002`, seed `python -m app.db.seed`) закоммичена `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) закоммичена `c3512a1`. Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) реализована и проверена в рабочем дереве без коммита. Реализовано 17 из 24 таблиц; оставшиеся 7 таблиц и VIEW `request_payment_summary` ещё не реализованы; Фаза 5 не начиналась. Вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4 (см. раздел 18). Для `motorcycle_models.power_hp` в рамках Фазы 2 зафиксирован тип `INTEGER NULL`.
 
 ### Состав данных D-087
 
@@ -290,9 +290,15 @@
 - Q-R1: при завершении брони/записи календаря заявка остаётся `confirmed`; `completed` получают бронь и запись календаря.
 - Уточнение D-038 зафиксировано выше в разделе 2.
 
+### 18. Уточнения Фазы 4 (Q1, Q2, Q5 закрыты владельцем)
+
+- **Q1 (механизм правила `bike_source = 'company'`):** обязательный CHECK `bike_source <> 'company' OR motorcycle_model_id IS NOT NULL` в ORM, миграции и тестах; триггер для этого правила не используется.
+- **Q2 (nullability):** `requests.source_id` и `requests.client_id` — `NOT NULL`; `request_drafts.client_id` — nullable; `request_drafts.direction` — `NOT NULL`.
+- **Q5 (типы):** `request_price_lines.quantity` — `NUMERIC(12,2) NOT NULL CHECK (quantity > 0)`; `request_price_lines.hours` — `NUMERIC(12,2) NULL CHECK (hours IS NULL OR hours > 0)`; `enduro_details.format`, `experience`, `track_type` — `TEXT NULL`, `start_at` — `TIMESTAMPTZ NULL`, `paid_hours` — `INTEGER NOT NULL CHECK BETWEEN 1 AND 7`; размеры в `request_participants` — `TEXT NULL`; `request_motorcycles.quantity`/`hours` остаются `INTEGER`.
+
 ### Закрытые вопросы D-087
 
-Q-R1–Q-R6 закрыты заказчиком; дополнительных открытых бизнес-вопросов D-087 не осталось.
+Q-R1–Q-R6 закрыты заказчиком; дополнительные вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4. Дополнительных открытых бизнес-вопросов D-087 не осталось.
 
 ---
 

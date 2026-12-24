@@ -40,11 +40,13 @@ def test_participant_limit_matches_documentation() -> None:
     assert PARTICIPANT_LIMIT.lock_parent_for_update is True
 
 
-def test_bike_source_mechanism_is_still_open_q1() -> None:
+def test_bike_source_mechanism_is_resolved_as_check_constraint() -> None:
     assert BIKE_SOURCE_RULE.table == "request_participants"
     assert BIKE_SOURCE_RULE.column == "bike_source"
-    assert BIKE_SOURCE_RULE.mechanism.startswith("TBD")
-    assert "Q1" in BIKE_SOURCE_RULE.mechanism
+    assert BIKE_SOURCE_RULE.mechanism.startswith("CHECK")
+    assert "ck_request_participants_company_requires_model" in (
+        BIKE_SOURCE_RULE.mechanism
+    )
 
 
 def test_partial_unique_rules_match_documentation() -> None:

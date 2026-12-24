@@ -138,6 +138,16 @@ def test_base_metadata_contains_phase_2_and_phase_3_tables() -> None:
         "motorcycle_units",
         "clients",
         "admin_users",
+        "request_number_sequences",
+        "requests",
+        "request_drafts",
+        "enduro_details",
+        "service_details",
+        "request_participants",
+        "request_motorcycles",
+        "request_price_lines",
+        "request_finance",
+        "request_status_history",
     }
     validate_metadata_identifiers(Base.metadata)
 

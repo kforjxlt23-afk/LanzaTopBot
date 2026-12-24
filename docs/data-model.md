@@ -1,6 +1,6 @@
 # Модель данных D-087
 
-Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6). Документ описывает целевую схему БД. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) — коммит `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) реализована и проверена в рабочем дереве без коммита. Остальные 17 таблиц и VIEW `request_payment_summary` D-087 ещё не реализованы.
+Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6). Документ описывает целевую схему БД. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) — коммит `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — коммит `c3512a1`. Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) реализована и проверена в рабочем дереве без коммита; реализовано 17 из 24 таблиц. Оставшиеся 7 таблиц (`bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, `payments`, `payment_history`, `receipts`) и VIEW `request_payment_summary` D-087 ещё не реализованы; вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4.
 
 ## 1. Объём и состав
 
@@ -207,7 +207,7 @@ Seed — 8 значений в порядке `sort_order` 0–7: `telegram`/«T
 | Поле | Тип / ограничение |
 |---|---|
 | `year` | smallint PK |
-| `last_value` | integer NOT NULL DEFAULT 1 |
+| `last_value` | integer NOT NULL DEFAULT 1, CHECK `BETWEEN 1 AND 999999` |
 
 Выдача номера атомарна и защищена от конкурентного создания одинаковых номеров средствами PostgreSQL:
 
@@ -216,27 +216,30 @@ INSERT INTO request_number_sequences (year, last_value)
 VALUES (:year, 1)
 ON CONFLICT (year) DO UPDATE
     SET last_value = request_number_sequences.last_value + 1
+    WHERE request_number_sequences.last_value < 999999
 RETURNING last_value;
 ```
 
-При первом создании счётчика для нового года первоначальная вставка устанавливает `last_value = 1`, поэтому первый выданный номер — `000001` (а не `000000`). Последующие конфликтующие операции увеличивают значение на 1 в рамках той же атомарной операции. Год — по дате создания в `Europe/Moscow`. Сброс с `000001` каждый календарный год. Переполнение (> 999999) — ошибка, не перенос.
+При первом создании счётчика для нового года первоначальная вставка устанавливает `last_value = 1`, поэтому первый выданный номер — `000001` (а не `000000`). Последующие конфликтующие операции увеличивают значение на 1 в рамках той же атомарной операции. Год — по дате создания в `Europe/Moscow`. Сброс с `000001` каждый календарный год. Переполнение (> 999999) — ошибка без переноса в следующий год: при `last_value = 999999` запрос не возвращает строку, и приложение выбрасывает `RequestNumberExhausted`, не изменяя счётчик. Формат номера и атомарное выделение реализованы в `src/app/db/request_numbering.py`.
 
 ### `requests`
 
 | Поле | Тип / ограничение |
 |---|---|
 | `id` | UUID PK |
-| `public_no` | text NOT NULL UNIQUE, формат `^\d{4}-\d{6}$`, запрет UPDATE триггером |
+| `public_no` | text NOT NULL UNIQUE, CHECK формат `^\d{4}-\d{6}$`, запрет UPDATE триггером |
 | `direction` | text NOT NULL, CHECK `IN ('enduro','service')` |
-| `source_id` | UUID FK → `sources.id` |
-| `client_id` | UUID FK → `clients.id` |
-| `location_id` | UUID FK → `locations.id` NOT NULL |
-| `contact_name` | text |
-| `contact_phone` | text |
+| `source_id` | UUID NOT NULL FK → `sources.id` |
+| `client_id` | UUID NOT NULL FK → `clients.id` |
+| `location_id` | UUID NOT NULL FK → `locations.id` |
+| `contact_name` | text NULL |
+| `contact_phone` | text NULL |
 | `status` | text NOT NULL, CHECK `IN ('new','pending_confirmation','confirmed','rejected','cancelled')` |
-| `admin_comment` | text |
-| `created_by_admin_id` | UUID FK → `admin_users.id` NULL |
-| `created_at`, `updated_at` | timestamptz NOT NULL |
+| `admin_comment` | text NULL |
+| `created_by_admin_id` | UUID NULL FK → `admin_users.id` |
+| `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() |
+
+Все FK — `ON DELETE NO ACTION`. `source_id` и `client_id` обязательны (Q2 закрыт владельцем).
 
 Начальный статус после отправки — `new`. Единая нумерация для «Прокат» и «Сервис». Статуса `completed` нет.
 
@@ -245,13 +248,15 @@ RETURNING last_value;
 | Поле | Тип / ограничение |
 |---|---|
 | `id` | UUID PK |
-| `client_id` | UUID FK → `clients.id` |
-| `direction` | text CHECK `IN ('enduro','service')` |
-| `payload` | jsonb |
-| `created_at`, `updated_at` | timestamptz NOT NULL |
+| `client_id` | UUID NULL FK → `clients.id` |
+| `direction` | text NOT NULL, CHECK `IN ('enduro','service')` |
+| `payload` | jsonb NULL |
+| `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() |
 | `expires_at` | timestamptz NOT NULL, CHECK `expires_at > created_at` |
 | `submitted_request_id` | UUID UNIQUE NULL FK → `requests.id` |
 | `deactivated_at` | timestamptz NULL |
+
+`client_id` черновика может быть NULL; `direction` обязателен (Q2 закрыт владельцем). Индексы: `client_id`, `expires_at`; UNIQUE(`submitted_request_id`) покрывает FK на заявку.
 
 TTL — 7 дней с последней активности; при активности `expires_at` продлевается. После отправки черновик связывается с заявкой и деактивируется. Истечение черновика не удаляет заявку. Индекс по `expires_at` (для будущей очистки).
 
@@ -260,11 +265,13 @@ TTL — 7 дней с последней активности; при актив
 | Поле | Тип / ограничение |
 |---|---|
 | `request_id` | UUID PK FK → `requests.id` |
-| `format` | text |
-| `experience` | text |
-| `track_type` | text |
-| `start_at` | timestamptz |
+| `format` | text NULL |
+| `experience` | text NULL |
+| `track_type` | text NULL |
+| `start_at` | timestamptz NULL |
 | `paid_hours` | integer NOT NULL, CHECK `BETWEEN 1 AND 7` |
+
+Q5 закрыт владельцем: `format`, `experience`, `track_type`, `start_at` nullable; `paid_hours` — `INTEGER NOT NULL` с CHECK 1–7.
 
 Колонка `participants_count` отсутствует.
 
@@ -283,10 +290,10 @@ TTL — 7 дней с последней активности; при актив
 | `request_id` | UUID NOT NULL FK → `requests.id` |
 | `seq` | integer NOT NULL |
 | `bike_source` | text NOT NULL, CHECK `IN ('company','own')` |
-| `motorcycle_model_id` | UUID FK → `motorcycle_models.id` NULL; обязательна при `bike_source = 'company'` |
-| `boot_size`, `helmet_size`, `jersey_size`, `pants_size`, `glove_size` | значения размеров, nullable |
+| `motorcycle_model_id` | UUID NULL FK → `motorcycle_models.id`; обязательна при `bike_source = 'company'` |
+| `boot_size`, `helmet_size`, `jersey_size`, `pants_size`, `glove_size` | text NULL — значения размеров |
 
-Ограничения: UNIQUE(`request_id`, `seq`); количество участников — только `COUNT(*)` по строкам (1–10), отдельного счётчика нет.
+Ограничения: UNIQUE(`request_id`, `seq`); CHECK `ck_request_participants_company_requires_model`: `bike_source <> 'company' OR motorcycle_model_id IS NOT NULL` (Q1 закрыт владельцем: именно CHECK, без триггера); количество участников — только `COUNT(*)` по строкам: от 1 до 10 участников для Enduro-заявки, это ограничение не применяется к Service-заявке; отдельного счётчика нет. Индекс: `motorcycle_model_id`; FK по `request_id` покрыт префиксом UNIQUE(`request_id`, `seq`).
 
 ### `request_motorcycles`
 
@@ -301,7 +308,7 @@ TTL — 7 дней с последней активности; при актив
 | `weekend_applied` | boolean NOT NULL DEFAULT false |
 | `line_total` | `NUMERIC(12,2)` NOT NULL, CHECK `>= 0` |
 
-UNIQUE(`request_id`, `model_id`).
+UNIQUE(`request_id`, `model_id`); `quantity` и `hours` остаются `INTEGER` (Q5 закрыт владельцем). Индекс: `model_id`; FK по `request_id` покрыт префиксом UNIQUE(`request_id`, `model_id`).
 
 ### `request_price_lines`
 
@@ -311,12 +318,14 @@ UNIQUE(`request_id`, `model_id`).
 | `request_id` | UUID NOT NULL FK → `requests.id` |
 | `line_type` | text NOT NULL |
 | `model_id` | UUID NULL FK → `motorcycle_models.id` |
-| `description` | text |
-| `quantity` | numeric / integer NOT NULL |
-| `hours` | numeric / integer |
+| `description` | text NULL |
+| `quantity` | `NUMERIC(12,2)` NOT NULL, CHECK `> 0` |
+| `hours` | `NUMERIC(12,2)` NULL, CHECK `hours IS NULL OR hours > 0` |
 | `unit_price` | `NUMERIC(12,2)` NOT NULL, CHECK `>= 0` |
 | `amount` | `NUMERIC(12,2)` NOT NULL, CHECK `>= 0` |
 | `sort_order` | integer NOT NULL DEFAULT 0 |
+
+Q5 закрыт владельцем: `quantity` и `hours` — `NUMERIC(12,2)` с проверками выше. Индексы: `request_id`, `model_id`.
 
 ### `request_finance`
 
@@ -325,8 +334,8 @@ UNIQUE(`request_id`, `model_id`).
 | `request_id` | UUID PK FK → `requests.id` |
 | `total_amount` | `NUMERIC(12,2)` NOT NULL, CHECK `>= 0` |
 | `prepayment_required` | boolean NOT NULL DEFAULT false |
-| `prepayment_amount` | `NUMERIC(12,2)` NOT NULL DEFAULT 0, CHECK `>= 0`, CHECK `prepayment_amount <= total_amount` |
-| `updated_at` | timestamptz NOT NULL |
+| `prepayment_amount` | `NUMERIC(12,2)` NOT NULL DEFAULT 0, CHECK `prepayment_amount >= 0 AND prepayment_amount <= total_amount` |
+| `updated_at` | timestamptz NOT NULL DEFAULT now() |
 
 Один `request_finance` на заявку. Хранимого поля `payment_status` нет.
 
@@ -336,13 +345,13 @@ UNIQUE(`request_id`, `model_id`).
 |---|---|
 | `id` | UUID PK |
 | `request_id` | UUID NOT NULL FK → `requests.id` |
-| `from_status` | text NULL (для первого перехода) |
-| `to_status` | text NOT NULL |
-| `changed_at` | timestamptz NOT NULL |
+| `from_status` | text NULL (для первого перехода), CHECK входит в пять статусов заявки или NULL |
+| `to_status` | text NOT NULL, CHECK входит в пять статусов заявки |
+| `changed_at` | timestamptz NOT NULL DEFAULT now() |
 | `changed_by_admin_id` | UUID NULL FK → `admin_users.id` |
-| `comment` | text |
+| `comment` | text NULL |
 
-Append-only: UPDATE и DELETE запрещены триггером.
+Append-only: UPDATE и DELETE запрещены триггером. Матрица допустимых переходов в БД не дублируется — её единственный источник `app.domain.transitions`. Индексы: `(request_id, changed_at)` и `changed_by_admin_id`.
 
 ## 6. Брони, календарь и резервации
 
@@ -527,9 +536,8 @@ Append-only: UPDATE и DELETE запрещены триггером.
 
 | Объект | Правило |
 |---|---|
-| `request_participants` | BEFORE INSERT/UPDATE/DELETE: блокировка родительской заявки `FOR UPDATE` (при переносе — обеих), подсчёт строк, запрет 11-го участника |
-| `requests` / `request_participants` | DEFERRABLE INITIALLY DEFERRED constraint trigger: на COMMIT у эндуро-заявки 1–10 участников |
-| `request_participants` | CHECK-подобная проверка `bike_source = 'company'` требует `motorcycle_model_id` |
+| `request_participants` | BEFORE INSERT/UPDATE/DELETE: блокировка родительской заявки `FOR UPDATE` (при переносе — обеих в детерминированном порядке `ORDER BY id`), подсчёт строк, запрет 11-го участника для Enduro-заявки; к Service-заявке ограничение не применяется |
+| `requests` / `request_participants` | DEFERRABLE INITIALLY DEFERRED constraint trigger: на COMMIT у Enduro-заявки от 1 до 10 участников; к Service-заявке это ограничение не применяется |
 | `request_status_history`, `booking_status_history`, `payment_history` | UPDATE/DELETE запрещены |
 | `requests.public_no` | UPDATE запрещён |
 | `receipts` | запрет изменения `storage_key`/`version_no`/`receipt_group_id` и запрет DELETE версий |
@@ -546,12 +554,17 @@ Append-only: UPDATE и DELETE запрещены триггером.
 - `motorcycle_models.model_key`, `title` UNIQUE; CHECK неотрицательности `hourly_price` и `weekend_hourly_price`; `power_hp` — `INTEGER NULL`.
 - `motorcycle_model_images.model_id` и `motorcycle_units.model_id` — `NOT NULL`, FK `ON DELETE NO ACTION`; обычные индексы `ix_motorcycle_model_images_model_id` и `ix_motorcycle_units_model_id`.
 - `motorcycle_units.unit_code` UNIQUE; `motorcycle_model_images.storage_key` UNIQUE + partial unique index `uq_motorcycle_model_images_is_primary` по `(model_id) WHERE is_primary`; enum/CHECK для `availability_status` не создаётся.
-- `request_participants` UNIQUE(`request_id`, `seq`); `request_motorcycles` UNIQUE(`request_id`, `model_id`).
+- `request_number_sequences.last_value BETWEEN 1 AND 999999`.
+- `request_participants` UNIQUE(`request_id`, `seq`); CHECK `bike_source IN ('company','own')`; CHECK `bike_source <> 'company' OR motorcycle_model_id IS NOT NULL` (Q1).
+- `request_motorcycles` UNIQUE(`request_id`, `model_id`); CHECK `quantity > 0`, `hours > 0`, `unit_price_snapshot >= 0`, `line_total >= 0`.
+- `request_price_lines`: CHECK `quantity > 0`, `hours IS NULL OR hours > 0`, `unit_price >= 0`, `amount >= 0` (Q5).
+- `request_finance`: CHECK `total_amount >= 0`, CHECK `prepayment_amount >= 0 AND prepayment_amount <= total_amount`.
+- `request_status_history`: CHECK `to_status` входит в 5 статусов заявки; CHECK `from_status IS NULL OR from_status` входит в те же 5 статусов.
 - `bookings.request_id` UNIQUE; `calendar_entries.booking_id` UNIQUE.
 - `calendar_entries.entry_type` — 4 значения; `status` — 4 значения; обе временные границы или обе NULL.
 - `payments.amount > 0`; `status` — 3 значения; денежные `NUMERIC(12,2) >= 0`; `prepayment_amount <= total_amount`.
 - `receipts` UNIQUE(`receipt_group_id`, `version_no`), partial unique текущей версии группы и платежа.
-- `request_drafts.expires_at > created_at`.
+- `request_drafts.expires_at > created_at`; `direction IN ('enduro','service')`; `requests.direction` и `request_drafts.direction` независимы от наличия строки `enduro_details`/`service_details` — соответствие обеспечивает приложение без DB-триггеров/CHECK.
 - `motorcycle_reservations`: ровно один источник; EXCLUDE по активным резервациям.
 
 ## 10. Связи

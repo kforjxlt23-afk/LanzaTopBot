@@ -1,8 +1,50 @@
 # CHANGELOG D-087
 
+## 2026-12-23 — Фаза 4: заявки, черновики, участники, финансы, нумерация, история
+
+Выполнена только Фаза 4 D-087. Добавлены десять таблиц предметной модели заявок, миграция `0004`, ORM-модели, модуль атомарной нумерации и unit/integration/race-тесты. Авторизация, Telegram-бот, Mini App, административная панель, Google Calendar, платёжные интеграции, файловое хранилище, FSM, проверка доступности, автоподбор техники и бизнес-процессы не реализовывались. `Dockerfile`, `docker-compose.yml`, `.env*`, `src/app/db/seed/**`, миграции `0001`–`0003`, существующие модели Фаз 2–3 и API не изменялись. Изменения находятся в рабочем дереве и не закоммичены.
+
+### Закрытые вопросы Q1, Q2, Q5
+
+- **Q1:** правило `bike_source = 'company'` требует `motorcycle_model_id`; закрыто обязательным CHECK `bike_source <> 'company' OR motorcycle_model_id IS NOT NULL` в ORM, миграции и тестах (без триггера).
+- **Q2:** `requests.source_id` и `requests.client_id` — `NOT NULL`; `request_drafts.client_id` — nullable; `request_drafts.direction` — `NOT NULL`.
+- **Q5:** `request_price_lines.quantity` — `NUMERIC(12,2) NOT NULL CHECK (quantity > 0)`; `request_price_lines.hours` — `NUMERIC(12,2) NULL CHECK (hours IS NULL OR hours > 0)`; `enduro_details.format`/`experience`/`track_type` — `TEXT NULL`, `start_at` — `TIMESTAMPTZ NULL`, `paid_hours` — `INTEGER NOT NULL CHECK BETWEEN 1 AND 7`; размеры участников — `TEXT NULL`; `request_motorcycles.quantity`/`hours` остаются `INTEGER`.
+
+### Созданные файлы
+
+- `src/app/db/models/request.py` — ORM-модели `RequestNumberSequence`, `Request`, `RequestDraft`.
+- `src/app/db/models/request_details.py` — ORM-модели `EnduroDetails`, `ServiceDetails`.
+- `src/app/db/models/request_items.py` — ORM-модели `RequestParticipant`, `RequestMotorcycle`, `RequestPriceLine`.
+- `src/app/db/models/request_finance.py` — ORM-модель `RequestFinance`.
+- `src/app/db/models/request_history.py` — ORM-модель `RequestStatusHistory`.
+- `src/app/db/request_numbering.py` — формат `YYYY-NNNNNN`, год по `Europe/Moscow`, атомарный upsert с `WHERE request_number_sequences.last_value < 999999 RETURNING last_value` и `RequestNumberExhausted` при исчерпании без переноса.
+- `migrations/versions/0004_requests.py` — ревизия `0004` (`down_revision = '0003'`): десять таблиц, PK/UNIQUE/CHECK/FK, индексы, триггеры и функции неизменяемости `requests.public_no`, append-only `request_status_history`, блокировки/лимита участников и отложенной проверки 1–10 для эндуро; `downgrade` удаляет триггеры, функции, индексы и таблицы в обратном порядке.
+- `tests/unit/test_db_phase4_models.py` — exact-set 17 таблиц, колонки, типы, nullable, defaults, имена/состав ограничений, индексы, FK `NO ACTION`, отсутствие дублирующих индексов и счётчика участников, денежные типы `Decimal`.
+- `tests/unit/test_request_numbering.py` — формат и валидация, граница года `Europe/Moscow`, атомарный SQL, форматирование результата и ошибка исчерпания.
+- `tests/integration/test_phase4_schema.py` — проверки схемы PostgreSQL: таблицы/колонки/defaults, ограничения, индексы, триггеры/функции, пустые таблицы; CHECK/UNIQUE/FK; неизменяемость `public_no`; append-only история; черновики и JSONB; детали и финансы; участники 0/1/10/11 и сервис без лимита; конкурентная нумерация и исчерпание; конкурентные вставки и перенос участников без deadlock; downgrade `0004 → 0003` с сохранением данных Фаз 2–3 и `btree_gist` и повторный upgrade.
+
+### Изменённые файлы
+
+- `src/app/db/models/__init__.py` — регистрация десяти моделей Фазы 4, всего 17 таблиц.
+- `src/app/db/integrity.py` — механизм Q1 зафиксирован как CHECK `ck_request_participants_company_requires_model`.
+- `pyproject.toml` — добавлена зависимость `tzdata==2026.6` для IANA-зоны `Europe/Moscow`.
+- `tests/unit/test_db_integrity.py` — проверка закрытого механизма Q1.
+- `tests/unit/test_db_naming.py`, `tests/unit/test_db_mixins_types.py`, `tests/unit/test_db_phase2_models.py`, `tests/unit/test_db_phase3_models.py` — ожидания exact-set 17 таблиц.
+- `tests/integration/test_metadata.py` — 17 таблиц, ревизии `0004`–`0001`, head `0004`; явный импорт `app.db.models` для изолированного запуска.
+- `tests/integration/test_phase2_schema.py`, `tests/integration/test_phase3_schema.py` — учёт таблиц Фазы 4 в полном списке таблиц БД.
+- `AGENTS.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `PROJECT_CONTEXT.md`, `README.md`, `TASKS.md`, `docs/data-model.md`, `CHANGELOG_D087.md` — синхронизация фактического статуса Фаз 3–4, закрытых Q1/Q2/Q5, состава 17 таблиц и деталей схемы.
+
+### Проверки
+
+- Unit-тесты: `.\.venv\Scripts\python.exe -m pytest -q tests/unit` — **261 passed**.
+- Integration-тесты на Windows с `TEST_DATABASE_URL` (PostgreSQL `db-test`, `127.0.0.1:5433`, маркер `lanzatop.environment = 'test'`): **44 passed**.
+- Integration-тест `alembic check` — `No new upgrade operations detected.`
+- Integration-тест downgrade `0004 → 0003` и повторный upgrade `head`: успешно; таблицы Фазы 4 и их функции удалены, данные `clients`/`admin_users` и расширение `btree_gist` сохранены, после повторного upgrade таблицы Фазы 4 пусты.
+- `git diff --check` — без ошибок пробелов; рабочее дерево не коммитилось.
+
 ## 2026-12-23 — Фаза 3: клиенты и администраторы
 
-Выполнена только Фаза 3 D-087 строго по согласованному плану. Добавлены таблицы `clients` и `admin_users`, миграция `0003`, ORM-модели и тесты. Авторизация, аутентификация, сессии, Argon2, CSRF, API, Telegram-бот, Mini App, административная панель, seed клиентов/администраторов, нормализация телефона и начальная учётная запись владельца не реализовывались. `src/app/db/seed/**`, миграции `0001`/`0002`, существующие модели Фазы 2, `Dockerfile`, `docker-compose.yml`, `.env*` и API не изменялись. Изменения находятся в рабочем дереве и не закоммичены.
+Выполнена только Фаза 3 D-087 строго по согласованному плану. Добавлены таблицы `clients` и `admin_users`, миграция `0003`, ORM-модели и тесты. Авторизация, аутентификация, сессии, Argon2, CSRF, API, Telegram-бот, Mini App, административная панель, seed клиентов/администраторов, нормализация телефона и начальная учётная запись владельца не реализовывались. `src/app/db/seed/**`, миграции `0001`/`0002`, существующие модели Фазы 2, `Dockerfile`, `docker-compose.yml`, `.env*` и API не изменялись. На момент выполнения изменения не были закоммичены; впоследствии закоммичены `c3512a1` (`D087: implement phase 3 clients and admin users`).
 
 ### Созданные файлы
 
@@ -37,7 +79,7 @@
 - **Q2:** nullability `requests.source_id`/`client_id`, `request_drafts.client_id`/`direction` — не решён, срок — до Фазы 4.
 - **Q5:** в части Фазы 2 тип `power_hp` определён как `INTEGER NULL`; оставшиеся типы `quantity`/`hours`, `enduro_details` — не решены, срок — до Фазы 4.
 
-Фаза 4 не начиналась.
+На момент завершения Фазы 3 Фаза 4 не начиналась; впоследствии выполнена в рабочем дереве (см. раздел Фазы 4 выше), а Q1, Q2 и Q5 закрыты владельцем.
 
 ## 2026-12-22 — Фаза 2: локации, источники, каталог, изображения, seed
 
