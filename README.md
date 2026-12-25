@@ -16,9 +16,11 @@
 - `Dockerfile` и `docker-compose.yml`: сервисы `db`, `migrate`, `app`, а также профиль `test` с `db-test` и `tests`;
 - unit-тесты и интеграционные тесты на изолированной тестовой PostgreSQL.
 
-В рамках D-087 выполнены Фаза 0 (документация, `ce9b814`), Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`), Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и идемпотентный seed `python -m app.db.seed`, коммит `75a7ec6`), Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`, коммит `c3512a1`) и Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004` и нумерация `YYYY-NNNNNN`, коммит `24a8b17`). Фаза 5 добавляет таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history` и миграцию `0005`; изменения Фазы 5 находятся в рабочем дереве и не закоммичены. Реализовано 21 из 24 таблиц D-087; остаются `payments`, `payment_history`, `receipts` и VIEW `request_payment_summary`.
+В рамках D-087 выполнены и закоммичены: Фаза 0 (документация, `ce9b814`), Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`), Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и идемпотентный seed `python -m app.db.seed`, коммит `75a7ec6`), Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`, коммит `c3512a1`), Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004` и нумерация `YYYY-NNNNNN`, коммит `24a8b17`) и Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`, коммит `df2f1e5`). **Фактически сейчас:** 21 таблица, миграции `0001`–`0005`, head `0005`.
 
-Telegram-бот, worker, Mini App, административная панель, остальные бизнес-модели и бизнес-логика ещё не реализованы. Redis и Caddy в каркас не входят.
+D-088 согласовал документацию Phase 6 (не реализована): целевая модель — 28 таблиц и 1 VIEW (`request_payment_summary`), миграции `0006`–`0007`; не созданы 7 таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`) и VIEW. Код, ORM-модели, миграции, тесты и Docker при согласовании документации не изменялись.
+
+Telegram-бот, worker, Mini App, административная панель, реализация Phase 6 и бизнес-логика ещё не выполнены. Redis и Caddy в каркас не входят.
 
 ## Требования
 
@@ -113,6 +115,8 @@ docker compose run --rm migrate alembic revision -m "new migration"
 Миграция `migrations/versions/0004_requests.py` (`revision = '0004'`, `down_revision = '0003'`) создаёт десять таблиц заявок, черновиков, участников, финансов и истории с PK/UNIQUE/CHECK/FK `ON DELETE NO ACTION`, индексами, append-only триггером `request_status_history` и триггерами ограничения участников 1–10 для эндуро. `downgrade` удаляет объекты Фазы 4 в обратном порядке, сохраняя таблицы Фаз 2–3 и `btree_gist`.
 
 Миграция `migrations/versions/0005_bookings_calendar_reservations.py` (`revision = '0005'`, `down_revision = '0004'`) создаёт таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, CHECK-матрицы привязок и периода `[)`, EXCLUDE `ex_motorcycle_reservations_unit_period` (`WHERE released_at IS NULL`), семь дополнительных индексов, append-only функцию `prevent_booking_status_history_mutation()` и триггер `trg_booking_status_history_append_only`. `downgrade` удаляет триггер, функцию, индексы и таблицы в обратном порядке, сохраняя данные Фаз 2–4 и `btree_gist`.
+
+**Планируемые миграции Phase 6 (D-088, не созданы):** `0006` — финансовая основа: перенос `total_amount` из `request_finance` в `requests` (nullable), `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, ограничения/триггеры/индексы; `downgrade 0006` при наличии `NULL` в `requests.total_amount` обязан отказаться от выполнения, не преобразуя `NULL` в `0`. `0007` — чеки, версии чеков, `receipt_group_history`, VIEW `request_payment_summary`. Миграции `0001`–`0005` не изменяются. После реализации целевой head станет `0007`; сейчас head — `0005`.
 
 ## Seed справочников и каталога
 

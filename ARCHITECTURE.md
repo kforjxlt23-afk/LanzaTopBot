@@ -413,13 +413,13 @@ Router → Handler
 
 **Правило:** веб и бот вызывают только доменные сервисы. Прямая запись в БД из интерфейсов запрещена.
 
-**Границы D-087 (предметная модель):** в D-087 реализуются только схема БД, ограничения, справочники/seed и базовые перечисления/матрица переходов. Модули `pricing`, `availability`, `booking_service` (бизнес-процессы), `request_service`, `payment_service`, `calendar_service` как полноценные сервисы не реализуются; автоподбор техники и проверка доступности отложены. Подробное описание схемы и правил — в `docs/data-model.md`. **Статус:** Фаза 0 — `ce9b814`, Фаза 1 — `c9a76af`, Фаза 2 (пять таблиц справочников/каталога, миграция `0002`, seed `python -m app.db.seed`) — `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — `c3512a1`; Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) — `24a8b17`; Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`) реализована и проверена в рабочем дереве без коммита. Реализовано 21 из 24 таблиц; оставшиеся 3 таблицы (`payments`, `payment_history`, `receipts`) и VIEW D-087 не реализованы.
+**Границы D-087 (предметная модель):** в D-087 реализуются только схема БД, ограничения, справочники/seed и базовые перечисления/матрица переходов. Модули `pricing`, `availability`, `booking_service` (бизнес-процессы), `request_service`, `payment_service`, `calendar_service` как полноценные сервисы не реализуются; автоподбор техники и проверка доступности отложены. Подробное описание схемы и правил — в `docs/data-model.md`. **Статус:** Фаза 0 — `ce9b814`, Фаза 1 — `c9a76af`, Фаза 2 (пять таблиц справочников/каталога, миграция `0002`, seed `python -m app.db.seed`) — `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — `c3512a1`; Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) — `24a8b17`; Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`) закоммичена `df2f1e5`. **Фактически сейчас:** 21 таблица, миграции `0001`–`0005`, head `0005`. **Целевая модель после Phase 6 (D-088, документация согласована; Phase 6 не реализована):** 28 таблиц и 1 VIEW, миграции `0006`–`0007`; не созданы 7 таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`) и VIEW `request_payment_summary`.
 
 ---
 
 ## 8. Архитектура базы данных
 
-Физически — одна PostgreSQL. **D-087:** предметная модель содержит **24 таблицы и 1 VIEW** (`request_payment_summary`). Таблицы Google-синхронизации, сессии, аудит, уведомления и обработанные Telegram-апдейты в D-087 не входят и будут добавлены отдельными миграциями позднее. Полное описание полей, связей и ограничений — в `docs/data-model.md`.
+Физически — одна PostgreSQL. **Фактически сейчас (D-087, Фазы 0–5):** 21 таблица, миграции `0001`–`0005`, head `0005`. **Целевая модель после Phase 6 (D-088):** **28 таблиц и 1 VIEW** (`request_payment_summary`), миграции `0006`–`0007`; реализация Phase 6 не начата, поэтому целевые таблицы/VIEW/ограничения ниже помечены как целевые. Таблицы Google-синхронизации, сессии, аудит, уведомления и обработанные Telegram-апдейты в D-087 не входят и будут добавлены отдельными миграциями позднее. Полное описание полей, связей и ограничений — в `docs/data-model.md`.
 
 ### 8.1. Справочники
 
@@ -447,13 +447,14 @@ Router → Handler
 |---|---|---|
 | `clients` | Карточка клиента | id, telegram_id nullable UQ, username, first_name NOT NULL, last_name, phone, phone_normalized nullable UQ, language_code, created_at, updated_at |
 | `request_drafts` | Долговременный черновик до отправки | id, client_id, direction, payload JSONB, created_at, updated_at, expires_at NOT NULL, submitted_request_id nullable UQ FK, deactivated_at nullable |
-| `requests` | Общая заявка | id, public_no UQ, direction (`enduro`/`service`), source_id, client_id, location_id, contact_name, contact_phone, status, admin_comment, created_by_admin_id nullable, created_at, updated_at |
+| `requests` | Общая заявка | id, public_no UQ, direction (`enduro`/`service`), source_id, client_id, location_id, contact_name, contact_phone, status, `total_amount` nullable (целевое Phase 6; `NULL` — не назначена, `0` — бесплатная), admin_comment, created_by_admin_id nullable, created_at, updated_at |
 | `enduro_details` | Параметры проката | request_id PK, format, experience, track_type, start_at, paid_hours (1..7). `participants_count` отсутствует |
 | `service_details` | Текст обращения | request_id PK, description |
 | `request_participants` | Участники и экипировка | id, request_id, seq, bike_source (`company`/`own`), motorcycle_model_id nullable, boot_size, helmet_size, jersey_size, pants_size, glove_size; UQ(request_id, seq) |
 | `request_motorcycles` | Агрегированные строки техники компании | id, request_id, model_id, quantity, hours, unit_price_snapshot, weekend_applied, line_total; UQ(request_id, model_id) |
 | `request_price_lines` | Детализация расчёта | id, request_id, line_type, model_id, description, quantity, hours, unit_price, amount, sort_order |
-| `request_finance` | Финансовый итог заявки | request_id PK, total_amount, prepayment_required, prepayment_amount, updated_at. Хранимого `payment_status` нет |
+| `request_finance` | Условия предоплаты заявки | request_id PK, prepayment_required, prepayment_amount, updated_at. Фактически сейчас (0004) также содержит `total_amount NOT NULL` и CHECK `prepayment_amount <= total_amount`; по D-088 (целевая Phase 6) стоимость переносится в `requests.total_amount`, а связь обеспечивается межтабличным триггером. Хранимого `payment_status` нет |
+| `request_finance_history` (целевая Phase 6) | История финансовых условий (append-only) | id, request_id, event_type, old/new значения `total_amount`, `prepayment_required`, `prepayment_amount`, changed_by_admin_id, changed_at, comment |
 
 Правила: клиент может существовать без Telegram и телефона (достаточно имени); оба идентификатора уникальны при наличии. Черновик живёт 7 дней с последней активности и продлевается при активности; истечение черновика не удаляет заявку. Нумерация заявок — `YYYY-NNNNNN`, единый годовой счётчик для обоих направлений, год по `Europe/Moscow`, атомарная выдача через `request_number_sequences`.
 
@@ -474,25 +475,29 @@ Router → Handler
 
 Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_state` и др.) в D-087 не создаются; они добавляются отдельной миграцией на этапе интеграции Google Calendar.
 
-### 8.4. Платежи, чеки и сводный статус оплаты
+### 8.4. Платежи, возвраты, чеки и сводный статус оплаты
+
+> **Статус Phase 6:** все таблицы и VIEW этого раздела — целевые (D-088), фактически сейчас не созданы. Целевые миграции: `0006` (финансовая основа: перенос `total_amount`, `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, ограничения/триггеры/индексы) и `0007` (чеки, версии, `receipt_group_history`, VIEW). Миграции `0001`–`0005` не изменяются.
 
 | Таблица / VIEW | Назначение | Ключевые поля |
 |---|---|---|
-| `payments` | Реестр платежей, 1:N к заявке | id, request_id, kind, amount `NUMERIC(12,2) > 0`, method, status (`awaiting_verification` / `confirmed` / `voided`), comment, created_by, created_at, confirmed_by, confirmed_at, voided_at |
-| `payment_history` | История изменений платежа (append-only) | id, payment_id, event_type, old_values, new_values, admin_id, created_at |
-| `receipts` | Версии чеков | id, request_id NOT NULL, payment_id nullable, receipt_group_id, version_no, is_current, replaced_at, storage_key UQ, original_filename, mime_type, size_bytes, uploaded_by, uploaded_at |
-| `request_payment_summary` (VIEW) | Вычисляемый сводный статус оплаты | request_id, total_amount, confirmed_amount, remaining_amount, overpaid_amount, aggregate_status |
+| `payments` (целевая) | Реестр платежей, 1:N к заявке; несколько платежей и несколько `awaiting_verification` одновременно | id, request_id, kind, amount `NUMERIC(12,2) > 0`, method, status (`awaiting_verification`/`confirmed`/`voided`), comment, created_by_type (`client`/`admin`), created_by_client_id nullable, created_by_admin_id nullable, created_at, updated_at, confirmed_by_admin_id nullable, confirmed_at nullable, voided_by_admin_id nullable, voided_at nullable, void_reason nullable |
+| `payment_history` (целевая) | История изменений платежа (append-only) | id, payment_id, event_type, old_status/new_status, old_amount/new_amount, actor_type, actor_client_id/actor_admin_id, reason, created_at |
+| `payment_refunds` (целевая) | Возвраты по подтверждённым платежам | id, payment_id, amount `> 0`, status (`pending`/`completed`/`cancelled`), reason, created_by_admin_id, created_at, updated_at, completed_by_admin_id/completed_at nullable, cancelled_by_admin_id/cancelled_at/cancel_reason nullable |
+| `payment_refund_history` (целевая) | История изменений возвратов (append-only) | id, refund_id, event_type, old_status/new_status, amount, changed_by_admin_id, reason, created_at |
+| `receipts` (целевая) | Версии чеков | id, request_id NOT NULL, payment_id nullable, receipt_group_id, version_no (нумерация в группе), is_current, replaced_at, storage_key UQ, original_filename, mime_type, size_bytes, upload_source `TEXT NOT NULL` (значения не утверждены, без enum/CHECK), uploaded_by_type (`client`/`admin`), uploaded_by_client_id/uploaded_by_admin_id, uploaded_at |
+| `receipt_group_history` (целевая) | История привязки групп чеков к платежам (append-only) | id, receipt_group_id, request_id, old_payment_id nullable, new_payment_id NOT NULL, changed_at |
+| `request_payment_summary` (VIEW, целевая) | Вычисляемый сводный статус оплаты по всем заявкам | request_id, total_amount, confirmed_amount, awaiting_amount, voided_amount, completed_refund_amount, pending_refund_amount, cancelled_refund_amount, net_paid_amount, remaining_amount, overpaid_amount, available_refund_amount, aggregate_status |
 
-**Статусы платежа (P-010, D-079):** новый платёж создаётся в `awaiting_verification` и не входит в оплаченную сумму. Только `confirmed` учитывается в сумме оплаченного, остатке и сводном статусе. `voided` сохраняется в истории и исключается из финансовых итогов. Загрузка или замена чека не подтверждает платёж.
+**Стоимость и предоплата:** `requests.total_amount` — `NULL` (не назначена) или `0` (бесплатная заявка); `prepayment_amount` — условие предоплаты, а не лимит фактических платежей; при `total_amount IS NULL` недопустимо `prepayment_amount > 0`; дополнительная CHECK-связь `prepayment_required`/`prepayment_amount` не вводится. Менять `total_amount` и `prepayment_amount` может только admin/owner; изменения пишутся в `request_finance_history`.
 
-**Сводный статус оплаты (Q-R5):** значения только `unpaid`, `partially_paid`, `paid`, `overpaid`; хранимое поле не создаётся, статус вычисляется VIEW по подтверждённым платежам:
+**Статусы платежа (P-010, D-079, D-088):** новый платёж создаётся только в `awaiting_verification`; создавать платежи могут клиент и admin/owner. Только `confirmed` входит в фактическую оплату; `awaiting_verification` и `voided` — нет. Только admin/owner подтверждает платёж (в том числе созданный им самим), аннулирует его и меняет сумму ожидающего платежа; подтверждение без чека допустимо. `voided` возможен только из `awaiting_verification`, требует причины, сохраняется и исключается из итогов; новые чеки к `voided` не добавляются. Загрузка или замена чека не подтверждает платёж. Платежи и история не удаляются.
 
-1. подтверждённых платежей нет (сумма 0) → `unpaid`, в том числе при `total_amount = 0`; платежи `awaiting_verification` не учитываются;
-2. `0 < сумма < total_amount` → `partially_paid`;
-3. `сумма = total_amount` при `total_amount > 0` → `paid`;
-4. `сумма > total_amount` → `overpaid`.
+**Возвраты (D-088):** статусы `pending`, `completed`, `cancelled`; новый возврат создаётся только в `pending`; создавать, завершать и отменять возвраты может только admin/owner; отмена требует причины; `completed`/`cancelled` финальны; отмена освобождает сумму. Допускаются частичные и последовательные возвраты, в том числе при наличии другого `pending`. Сумма `pending + completed` возвратов по платежу не превышает подтверждённый платёж; защита от превышения обеспечивается на уровне PostgreSQL.
 
-**Чеки:** версия принадлежит группе `receipt_group_id`; при появлении платежа `payment_id` проставляется всем версиям группы без потери истории. Старые версии не перезаписываются и не удаляются. Уникальность: `(receipt_group_id, version_no)`, одна текущая версия на группу, одна текущая версия на платёж. `storage_key` — логический ключ хранилища.
+**Сводный статус оплаты (D-088):** VIEW включает все заявки и раздельно агрегирует платежи и возвраты без размножения сумм; `net_paid_amount = confirmed_amount - completed_refund_amount`; `available_refund_amount = confirmed_amount - completed_refund_amount - pending_refund_amount`; при `total_amount IS NOT NULL`: `remaining_amount = GREATEST(total_amount - net_paid_amount, 0)`, `overpaid_amount = GREATEST(net_paid_amount - total_amount, 0)`; при `total_amount IS NULL` эти три поля `NULL`. `pending` не уменьшает `net_paid_amount`, но уменьшает `available_refund_amount`; `cancelled` не влияет; `awaiting_verification` и `voided` платежи не влияют на `net_paid_amount`/`available_refund_amount`; `prepayment_amount` в расчётах не участвует. `aggregate_status`: `NULL` при `total_amount IS NULL`; `paid` при `total_amount = 0` и `net_paid_amount = 0` (включая полный возврат ошибочного платежа); `overpaid` при `total_amount = 0` и `net_paid_amount > 0`; `unpaid` при `total_amount > 0` и `net_paid_amount = 0`; `partially_paid` при `0 < net_paid_amount < total_amount`; `paid` при равенстве; `overpaid` при превышении. Статус `refunded` не вводится.
+
+**Чеки (D-064, D-088):** загружать чеки могут клиенты и admin/owner; `upload_source` — технический источник загрузки, не связанный с `sources`/`SourceCode` (каналы обращения); допустимые значения `upload_source` не утверждены. Клиент видит все чеки своей заявки, admin/owner — все. Несколько независимых групп чеков могут относиться к одному платежу; у группы своя нумерация `version_no`, одна текущая версия (`uq_receipts_current_per_group`); новая версия атомарно заменяет текущую, старые версии сохраняются и не удаляются. `uq_receipts_current_per_payment` не создаётся. Чек можно загрузить до платежа (`payment_id = NULL`); поздняя привязка группы к платежу той же заявки атомарно обновляет `payment_id` всех версий и пишет `receipt_group_history`; согласован только сценарий `NULL → payment_id`. `storage_key` — логический ключ хранилища. Статусы недействительности чеков не вводятся.
 
 ### 8.5. Администраторы и история статусов
 
@@ -502,7 +507,7 @@ Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_s
 | `request_status_history` | История статусов заявки (append-only) | id, request_id FK, from_status nullable, to_status, changed_at, changed_by_admin_id nullable, comment |
 | `booking_status_history` | История статусов брони (append-only) | id, booking_id FK, from_status nullable, to_status, changed_at, changed_by_admin_id nullable, comment |
 
-Начальная учётная запись владельца в D-087 не создаётся; авторизация, сессии, Argon2 и CSRF — вне D-087. Полиморфная таблица `status_history` не используется. `payment_history` описана в §8.4. Таблицы `admin_sessions`, `admin_audit_log`, `notification_log`, `processed_updates` в D-087 не входят.
+Начальная учётная запись владельца в D-087 не создаётся; авторизация, сессии, Argon2 и CSRF — вне D-087. Полиморфная таблица `status_history` не используется. `payment_history`, `payment_refund_history`, `request_finance_history` и `receipt_group_history` описаны в §8.4 и `docs/data-model.md`. Таблицы `admin_sessions`, `admin_audit_log`, `notification_log`, `processed_updates` в D-087 не входят.
 
 ### 8.6. Google-синхронизация
 
@@ -514,8 +519,9 @@ Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_s
 - Единая нумерация для «Прокат» и «Сервис»; год по `Europe/Moscow`; сброс с `000001` ежегодно; переполнение — ошибка.
 - Статусы заявки: только `new`, `pending_confirmation`, `confirmed`, `rejected`, `cancelled`; матрица переходов Q-R2 (`new → confirmed` запрещён; `rejected`/`cancelled` терминальны).
 - Статусы брони и календарной записи: только `tentative`, `confirmed`, `cancelled`, `completed`.
-- Статусы платежа: только `awaiting_verification`, `confirmed`, `voided`.
-- Сводный статус оплаты: только вычисляемый VIEW, значения `unpaid`, `partially_paid`, `paid`, `overpaid`; при `total_amount = 0` и отсутствии подтверждённых платежей — `unpaid`.
+- Статусы платежа: только `awaiting_verification`, `confirmed`, `voided`; новый платёж только `awaiting_verification`; `voided` только из `awaiting_verification` с обязательной причиной и только admin/owner; удаление платежей запрещено.
+- Статусы возврата: только `pending`, `completed`, `cancelled`; новый возврат только `pending`; `completed`/`cancelled` финальны, отмена с обязательной причиной; сумма `pending + completed` не превышает подтверждённый платёж (защита на уровне PostgreSQL); удаление возвратов запрещено.
+- Сводный статус оплаты: только вычисляемый VIEW по всем заявкам, значения `unpaid`, `partially_paid`, `paid`, `overpaid` или `NULL` (при `total_amount IS NULL`); при `total_amount = 0` и `net_paid_amount = 0` (включая полный возврат) — `paid`; `refunded` не вводится.
 - `clients.telegram_id`, `clients.phone_normalized`, `admin_users.telegram_id` — UNIQUE nullable; CHECK «хотя бы один идентификатор» отсутствует.
 - `admin_users.login` UNIQUE NOT NULL; `password_hash` NOT NULL.
 - `sources.code`, `sources.deep_link_tag` (nullable), `locations.code` — UNIQUE; один `locations.is_default`.
@@ -523,7 +529,8 @@ Google-поля (`google_calendar_id`, `google_event_id`, `google_etag`, `sync_s
 - `paid_hours` от 1 до 7 (CHECK); максимум 10 участников и минимум 1 при отправке обеспечиваются триггером по `request_participants` с блокировкой родительской заявки `FOR UPDATE`; колонки `participants_count` нет.
 - `request_participants`: UQ(request_id, seq); `bike_source IN ('company','own')`; модель обязательна при `company`.
 - `request_motorcycles`: UQ(request_id, model_id).
-- Один `request_finance` на заявку; `prepayment_amount <= total_amount`.
+- `requests.total_amount` (целевая Phase 6): `NUMERIC(12,2) NULL`, CHECK `total_amount IS NULL OR total_amount >= 0`; переносится из `request_finance.total_amount` в миграции `0006`; downgrade `0006` при наличии `NULL` обязан отказаться от выполнения, не преобразовывая `NULL` в `0`.
+- Один `request_finance` на заявку; `prepayment_amount >= 0`; `prepayment_amount <= requests.total_amount` проверяется межтабличным триггером (при `total_amount IS NULL` недопустимо `prepayment_amount > 0`); CHECK-связь `prepayment_required`/`prepayment_amount` не вводится. Фактически сейчас (0004) `total_amount` и CHECK `prepayment_amount <= total_amount` находятся в `request_finance`.
 - `calendar_entries`: обе временные границы заданы или обе NULL; `entry_type` из четырёх значений.
 - `motorcycle_reservations`: `source_type` — `enduro_booking` или `manual_block`; заполнен ровно один источник (`booking_id` или `calendar_entry_id`); `period` — полуоткрытый `TSTZRANGE` `[)`.
 - Один экземпляр не может иметь две активные пересекающиеся резервации (включая `tentative`):
@@ -534,9 +541,12 @@ WHERE (released_at IS NULL)
 ```
 
 - `released_at` выставляется при отмене/досрочном освобождении; при переводе в `completed` резервация не освобождается досрочно и сохраняется до планового окончания периода; исторические записи не удаляются.
-- `request_status_history`, `booking_status_history`, `payment_history`: append-only (UPDATE/DELETE запрещены триггером).
-- `payments.amount > 0`; денежные значения `NUMERIC(12,2)`, `>= 0`.
-- `receipts`: UQ(receipt_group_id, version_no); partial unique на текущую версию группы и текущую версию платежа; старые версии не перезаписываются и не удаляются; `storage_key` — логический ключ.
+- Append-only (UPDATE/DELETE запрещены триггером): `request_status_history`, `booking_status_history`, `request_finance_history`, `payment_history`, `payment_refund_history`, `receipt_group_history` (целевые Phase 6 помечены в `docs/data-model.md`).
+- `payments.amount > 0`; денежные значения `NUMERIC(12,2)`, `>= 0`; подтверждение/аннулирование и изменение суммы ожидающего платежа — только admin/owner с записью в `payment_history`.
+- `payment_refunds.amount > 0`; `payment_refund_history` — append-only; возвраты и их история не удаляются.
+- `receipts` (целевая Phase 6): UQ(`receipt_group_id`, `version_no`); partial unique `uq_receipts_current_per_group` на одну текущую версию группы; `uq_receipts_current_per_payment` не создаётся; старые версии не перезаписываются и не удаляются; `upload_source TEXT NOT NULL` без enum/CHECK; `uploaded_by_type` (`client`/`admin`) согласован с `uploaded_by_client_id`/`uploaded_by_admin_id`; `storage_key` — логический ключ.
+- `receipt_group_history` (целевая Phase 6): `old_payment_id IS DISTINCT FROM new_payment_id`; `new_payment_id` той же заявки; индекс `(receipt_group_id, changed_at)`; запись атомарна с обновлением `payment_id` всех версий группы; append-only и защита от удаления.
+- Downgrade `0006` при `NULL` в `requests.total_amount` отказывается от выполнения; миграции `0001`–`0005` не изменяются.
 - `request_drafts.expires_at > created_at`.
 - Цены фиксируются снапшотом.
 - Время — UTC (`TIMESTAMPTZ`); отображение — в таймзоне локации (`Europe/Moscow`).
@@ -679,15 +689,18 @@ Exclusion constraint — последняя линия защиты. При го
 - Завершённые и отменённые записи сохраняются.
 - Переходы статусов брони фиксируются в `booking_status_history` (append-only).
 
-### 11.3. Платёж и оплата заявки
+### 11.3. Платёж, возврат и оплата заявки
 
-Отдельный платёж: `awaiting_verification` → `confirmed` / `voided`. Только `confirmed` учитывается в оплаченной сумме; `awaiting_verification` и `voided` не входят в итоги; `voided` не удаляется.
+> **Статус Phase 6:** правила ниже — целевая модель D-088 (не реализована); фактически платежи, возвраты, чеки и VIEW ещё не созданы.
 
-Сводный статус оплаты заявки (вычисляемый VIEW, только по `confirmed`): `unpaid`, `partially_paid`, `paid`, `overpaid`.
+Отдельный платёж: новый создаётся в `awaiting_verification`; `awaiting_verification` → `confirmed` / `voided`. Только `confirmed` учитывается в фактической оплате; `awaiting_verification` и `voided` не входят в итоги; `voided` возможен только из `awaiting_verification`, требует причины и не удаляется. Подтверждает/аннулирует платёж и меняет сумму ожидающего платежа только admin/owner; подтверждение без чека допустимо; admin/owner может подтвердить собственный платёж. Новые чеки к `voided` не добавляются.
 
-- Если подтверждённых платежей нет (сумма 0) → `unpaid`, в том числе при `total_amount = 0` (Q-R5).
-- Переплата фиксируется отдельно; администратор вручную выбирает возврат или зачёт (D-060); автоматический возврат/перенос не выполняется.
-- Повторно загруженные чеки не перезаписывают прежние: все версии сохраняются, новая становится текущей, предыдущие помечаются заменёнными (D-064); чеки версионируются и привязываются к платежу без потери истории.
+Возврат: `payment_refunds` со статусами `pending` → `completed` / `cancelled`; новый возврат только `pending`; создаёт, завершает и отменяет только admin/owner; отмена требует причины; `completed`/`cancelled` финальны; отменённый возврат освобождает сумму; допускаются частичные и последовательные возвраты, в том числе при наличии другого `pending`. Сумма `pending + completed` не превышает подтверждённый платёж; защита — на уровне PostgreSQL.
+
+Сводный статус оплаты заявки (вычисляемый VIEW по всем заявкам): `unpaid`, `partially_paid`, `paid`, `overpaid` или `NULL` при `total_amount IS NULL`; `net_paid_amount = confirmed_amount - completed_refund_amount`; `pending` не уменьшает `net_paid_amount`, но уменьшает `available_refund_amount`; `cancelled` не влияет. При `total_amount = 0` и `net_paid_amount = 0` (включая полный возврат ошибочного платежа) — `paid`; правило «полный возврат → `unpaid`» применяется при `total_amount > 0`. Статус `refunded` не вводится.
+
+- Переплата фиксируется отдельно; администратор вручную оформляет возврат в `payment_refunds` или зачёт (D-060); автоматический возврат/перенос не выполняется.
+- Повторно загруженные чеки не перезаписывают прежние: все версии сохраняются, новая становится текущей, предыдущие помечаются заменёнными (D-064); у независимых групп чеков своя нумерация версий и одна текущая версия, несколько групп могут относиться к одному платежу; привязка группы к платежу фиксируется в `receipt_group_history` без потери истории.
 
 ### 11.4. Уведомления при срочных изменениях (D-061)
 
@@ -927,7 +940,7 @@ Telegram-бот, Google Calendar и ключевые учётные записи
 
 ## 16. Открытые архитектурные зависимости
 
-Бизнес-правила и основные технические решения, ранее перечислявшиеся как открытые, утверждены решениями D-050–D-087. D-086 — реализованный технический каркас (закоммичен `6bfa8fc`); D-087 — утверждённая предметная модель (24 таблицы и 1 VIEW, см. `docs/data-model.md`), вопросы Q-R1–Q-R6, Q1, Q2 и Q5 закрыты; реализованы Фазы 0–5 (Фазы 0–4 закоммичены, включая Фазу 4 `24a8b17`; Фаза 5 реализована и проверена в рабочем дереве без коммита). Реализована 21 из 24 таблиц; оставшиеся 3 таблицы (`payments`, `payment_history`, `receipts`) и VIEW не реализованы. Они не являются блокерами проектирования и реализации. Актуальный статус решений следует проверять по `DECISIONS.md`.
+Бизнес-правила и основные технические решения, ранее перечислявшиеся как открытые, утверждены решениями D-050–D-088. D-086 — реализованный технический каркас (закоммичен `6bfa8fc`); D-087 — утверждённая предметная модель, вопросы Q-R1–Q-R6, Q1, Q2 и Q5 закрыты; D-088 — утверждённые правила Phase 6 (стоимость, платежи, возвраты, чеки, `receipt_group_history`, VIEW). Реализованы Фазы 0–5 (Фазы 0–4 закоммичены, Фаза 5 — `df2f1e5`): фактически 21 таблица, миграции `0001`–`0005`, head `0005`. Целевая модель — 28 таблиц и 1 VIEW, миграции `0006`–`0007`; Phase 6 не реализована: 7 целевых таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`) и VIEW `request_payment_summary` ещё не созданы. Открытыми остаются только инфраструктурные/операционные вопросы; допустимые значения `upload_source` не утверждены и фиксируются без enum/CHECK. Актуальный статус решений следует проверять по `DECISIONS.md`.
 
 Остаются следующие инфраструктурные/операционные вопросы:
 
