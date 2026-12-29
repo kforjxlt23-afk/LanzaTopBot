@@ -1,5 +1,40 @@
 # CHANGELOG D-087
 
+## 2026-12-28 — D-087 Phase 6, Этапы 1–2: финансовая основа, чеки и VIEW `request_payment_summary` (и Этап 3 — документация)
+
+Реализованы Этапы 1 и 2 Phase 6 D-087 по утверждённым правилам D-088. **Изменения находятся в рабочем дереве и не закоммичены; commit и push не выполнялись.** Формально Фаза 6 не объявляется полностью завершённой: впереди коммит изменений и Фаза 7 (parity, документация, приёмка). Бизнес-правила D-088 не изменялись.
+
+### Миграции
+
+- `migrations/versions/0006_financial_core.py` (`revision = '0006'`, `down_revision = '0005'`) — финансовая основа: перенос `total_amount` из `request_finance` в `requests` (nullable, `NULL` — не назначена, `0` — бесплатная), таблицы `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`; CHECK-ограничения, межтабличные триггеры условий предоплаты (`trg_request_finance_conditions`, `trg_requests_total_amount_guard`), триггеры статусов/неизменяемости платежей и возвратов, конкурентная защита лимита возвратов (`FOR UPDATE` платежа), append-only/delete/truncate guards; downgrade guards (отказ при `NULL` в `requests.total_amount`, отсутствии `request_finance`, непустых новых таблицах) и перенос сумм обратно.
+- `migrations/versions/0007_receipts_and_payment_summary.py` (`revision = '0007'`, `down_revision = '0006'`) — таблицы `receipts`, `receipt_group_history`, `uq_receipts_current_per_group` (partial unique по `is_current`), версионирование и атомарная замена текущей версии триггером, прямой UPDATE только `NULL → payment_id`, deferred-триггеры согласованности привязки/истории, advisory-lock по группе чеков → `payments FOR SHARE` → строки чеков/истории, append-only/delete/truncate guards; VIEW `request_payment_summary` (все заявки, раздельные агрегаты платежей и возвратов, формулы D-088 и `aggregate_status`); downgrade guards при непустых `receipts`/`receipt_group_history`.
+- Миграции `0001`–`0005` не изменялись. `0006`–`0007` — untracked; head — `0007`.
+- Границы сохранены: `upload_source` — `TEXT NOT NULL` без CHECK/enum; `receipt_groups` и `uq_receipts_current_per_payment` не создавались; статусы недействительности чеков не вводились; перепривязка/отвязка групп не добавлялась.
+
+### Семь новых таблиц и VIEW
+
+- `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`.
+- VIEW `request_payment_summary` — вычисляемый сводный статус оплаты; `net_paid_amount`, `available_refund_amount`, `remaining_amount`, `overpaid_amount`, `aggregate_status` по D-088; включает все заявки и не размножает суммы.
+
+### ORM и `integrity.py`
+
+- Созданы ORM-модели `src/app/db/models/{payment,payment_history,payment_refund,payment_refund_history,receipt,receipt_group_history,request_finance_history}.py` и standalone read-only маппинг VIEW `src/app/db/models/request_payment_summary.py` вне `Base.metadata.tables`; обновлён `src/app/db/models/__init__.py`.
+- `Base.metadata.tables` содержит ровно 28 таблиц; VIEW намеренно не входит в `Base.metadata.tables`.
+- `src/app/db/integrity.py`: `receipt_group_history` добавлена в append-only и защиту от удаления; `request_id` добавлен в immutable-колонки `receipts`; ошибочного `uq_receipts_current_per_payment` нет. `IMMUTABLE_COLUMNS` остаётся описательным реестром (окончательная защита — SQL-триггеры).
+
+### Тесты и проверки
+
+- Unit-тесты: `.\.venv\Scripts\python.exe -m pytest tests/unit -q` — **335 passed** (включая `tests/unit/test_db_phase6_models.py` и `tests/unit/test_db_phase6_stage2_models.py`).
+- Integration-тесты с `TEST_DATABASE_URL` на `127.0.0.1:5433`: **86 passed**, включая `tests/integration/test_phase6_stage2_schema.py` — 8 passed и `tests/integration/test_phase6_stage2_race.py` — 6 passed (плюс `test_phase6_schema.py` и `test_phase6_race.py` Этапа 1).
+- Покрыты backfill, финансовые CHECK/переходы/append-only/delete/truncate, downgrade guards и roundtrip, версии чеков, привязка/история, все сценарии VIEW, конкурентные возвраты, конкурентная загрузка версии, конкурентная привязка групп, гонки `void`/binding и отсутствие deadlock с возвратами.
+- Alembic на временной БД: `upgrade head` → `0007`, `alembic check` — `No new upgrade operations detected`, `downgrade 0006` → `upgrade 0007` → `downgrade 0005` → `upgrade head`, `alembic current` — `0007 (head)`; временная БД удалена.
+
+### Этап 3 — актуализация документации (2026-12-28)
+
+- Обновлены восемь документов: `DECISIONS.md` (статус Phase 6 и D-088, 28 таблиц, 1 VIEW, `0006`–`0007`, head `0007`, Этапы 1–2 реализованы, не закоммичены), `docs/data-model.md` (сняты пометки «целевая/не реализовано», исправлено описание `is_current`/`replaced_at`, зафиксированы разграничение полномочий на уровне домена/интерфейса, известное ограничение без `receipt_groups` и два технических наблюдения), `TASKS.md`, `ARCHITECTURE.md`, `PROJECT_CONTEXT.md`, `AGENTS.md`, `README.md`, `CHANGELOG_D087.md`.
+- Код, миграции `0001`–`0007`, тесты, Docker и зависимости при Этапе 3 не изменялись; commit и push не выполнялись.
+- Технические наблюдения (не исправлялись, не являются исправленными дефектами): потенциальный deadlock между `enforce_request_finance_conditions` и `enforce_requests_total_amount_conditions` при одновременном изменении `total_amount` и `prepayment_amount` одной заявки (PostgreSQL отменяет одну транзакцию, данные не повреждаются; критичность низкая); описательный реестр `IMMUTABLE_COLUMNS` в `integrity.py` не полностью отражает условную изменяемость полей, защищённых SQL-триггерами (окончательная защита — PostgreSQL-триггеры).
+
 ## 2026-12-25 — D-088: согласование документации Phase 6 (без реализации)
 
 Согласованы и отражены в восьми документах решения D-088 для Phase 6 D-087: финансовая модель, платежи, возвраты, чеки, `receipt_group_history` и VIEW `request_payment_summary`. **Реализация Phase 6 не выполнялась:** фактически сейчас 21 таблица, миграции `0001`–`0005`, head `0005`; целевая модель — 28 таблиц и 1 VIEW, миграции `0006`–`0007`; 7 целевых таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`) и VIEW не созданы. Код, ORM-модели, миграции, тесты, Docker и `.env*` не изменялись; коммит не выполнялся.

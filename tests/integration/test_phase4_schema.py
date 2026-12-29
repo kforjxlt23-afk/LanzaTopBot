@@ -44,6 +44,16 @@ PHASE5_TABLES = {
     "booking_status_history",
 }
 
+PHASE6_TABLES = {
+    "request_finance_history",
+    "payments",
+    "payment_history",
+    "payment_refunds",
+    "payment_refund_history",
+    "receipts",
+    "receipt_group_history",
+}
+
 
 def _fetchall(
     url: URL,
@@ -281,9 +291,14 @@ def test_phase_4_tables_columns_and_defaults(
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
         )
     }
-    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | {
-        "alembic_version"
-    }
+    assert tables == (
+        PHASE2_TABLES
+        | PHASE3_TABLES
+        | PHASE4_TABLES
+        | PHASE5_TABLES
+        | PHASE6_TABLES
+        | {"alembic_version"}
+    )
 
     columns = _fetchall(
         fresh_database_url,
@@ -315,6 +330,7 @@ def test_phase_4_tables_columns_and_defaults(
         "contact_name",
         "contact_phone",
         "status",
+        "total_amount",
         "admin_comment",
         "created_by_admin_id",
         "created_at",
@@ -330,6 +346,7 @@ def test_phase_4_tables_columns_and_defaults(
         "contact_name": ("text", "YES"),
         "contact_phone": ("text", "YES"),
         "status": ("text", "NO"),
+        "total_amount": ("numeric", "YES"),
         "admin_comment": ("text", "YES"),
         "created_by_admin_id": ("uuid", "YES"),
         "created_at": ("timestamp with time zone", "NO"),
@@ -418,11 +435,11 @@ def test_phase_4_tables_columns_and_defaults(
 
     assert set(by_table["request_finance"]) == {
         "request_id",
-        "total_amount",
         "prepayment_required",
         "prepayment_amount",
         "updated_at",
     }
+    assert "total_amount" not in by_table["request_finance"]
     assert "payment_status" not in by_table["request_finance"]
     assert by_table["request_finance"]["prepayment_required"][4] is not None
     assert by_table["request_finance"]["prepayment_amount"][4] is not None
@@ -484,6 +501,7 @@ def test_phase_4_constraints_indexes_triggers_and_no_seed_rows(
             "ck_requests_public_no_format": "c",
             "ck_requests_direction": "c",
             "ck_requests_status": "c",
+            "ck_requests_total_amount_non_negative": "c",
             "fk_requests_source_id_sources": "f",
             "fk_requests_client_id_clients": "f",
             "fk_requests_location_id_locations": "f",
@@ -535,8 +553,7 @@ def test_phase_4_constraints_indexes_triggers_and_no_seed_rows(
         },
         "request_finance": {
             "pk_request_finance": "p",
-            "ck_request_finance_total_amount_non_negative": "c",
-            "ck_request_finance_prepayment_range": "c",
+            "ck_request_finance_prepayment_amount_non_negative": "c",
             "fk_request_finance_request_id_requests": "f",
         },
         "request_status_history": {
@@ -997,57 +1014,105 @@ def test_enduro_service_details_and_request_finance_constraints(
 
     exc = _expect_integrity_error(
         url,
-        "INSERT INTO request_finance (request_id, total_amount) "
+        "UPDATE requests SET total_amount = -1 WHERE id = :id",
+        {"id": service_id},
+    )
+    assert "ck_requests_total_amount_non_negative" in str(exc)
+
+    exc = _expect_integrity_error(
+        url,
+        "INSERT INTO request_finance (request_id, prepayment_amount) "
         "VALUES (:id, -1)",
         {"id": service_id},
     )
-    assert (
-        "ck_request_finance_total_amount_non_negative" in str(exc)
-        or "ck_request_finance_prepayment_range" in str(exc)
-    )
+    assert "ck_request_finance_prepayment_amount_non_negative" in str(exc)
 
+    # When requests.total_amount is NULL, prepayment_amount must stay zero.
+    exc = _expect_integrity_error(
+        url,
+        "INSERT INTO request_finance (request_id, prepayment_amount) "
+        "VALUES (:id, 1.00)",
+        {"id": service_id},
+    )
+    assert "prepayment_amount must be 0 when total_amount is NULL" in str(exc)
+
+    _execute(
+        url,
+        "UPDATE requests SET total_amount = 1000.00 WHERE id = :id",
+        {"id": service_id},
+    )
     _execute(
         url,
         """
         INSERT INTO request_finance
-            (request_id, total_amount, prepayment_required, prepayment_amount)
-        VALUES (:id, 1000.00, true, 300.00)
+            (request_id, prepayment_required, prepayment_amount)
+        VALUES (:id, true, 300.00)
         """,
         {"id": service_id},
     )
     finance_row = _fetchall(
         url,
         """
-        SELECT total_amount, prepayment_required, prepayment_amount,
-               updated_at IS NOT NULL
+        SELECT prepayment_required, prepayment_amount, updated_at IS NOT NULL
         FROM request_finance
         WHERE request_id = :id
         """,
         {"id": service_id},
     )[0]
-    assert finance_row == (
-        1000.0,
-        True,
-        300.0,
-        True,
-    ) or (str(finance_row[0]) == "1000.00" and str(finance_row[2]) == "300.00")
+    assert finance_row == (True, 300.0, True) or (
+        finance_row[0] is True
+        and str(finance_row[1]) == "300.00"
+        and finance_row[2] is True
+    )
 
-    for total, prepayment in ((1000.00, -1.00), (1000.00, 1000.01)):
-        request_id = _insert_request(
-            url,
-            ids,
-            public_no=f"2026-{100000 + (0 if total == 1000.00 and prepayment < 0 else 1):06d}",
-            direction="service",
-        )
-        exc = _expect_integrity_error(
-            url,
-            """
-            INSERT INTO request_finance (request_id, total_amount, prepayment_amount)
-            VALUES (:id, :total, :prepayment)
-            """,
-            {"id": request_id, "total": total, "prepayment": prepayment},
-        )
-        assert "ck_request_finance_prepayment_range" in str(exc)
+    exc = _expect_integrity_error(
+        url,
+        "UPDATE request_finance SET prepayment_amount = 1000.01 "
+        "WHERE request_id = :id",
+        {"id": service_id},
+    )
+    assert "prepayment_amount cannot exceed requests.total_amount" in str(exc)
+
+    exc = _expect_integrity_error(
+        url,
+        "UPDATE requests SET total_amount = 250.00 WHERE id = :id",
+        {"id": service_id},
+    )
+    assert "prepayment_amount cannot exceed requests.total_amount" in str(exc)
+
+    exc = _expect_integrity_error(
+        url,
+        "UPDATE requests SET total_amount = NULL WHERE id = :id",
+        {"id": service_id},
+    )
+    assert "prepayment_amount must be 0 when total_amount is NULL" in str(exc)
+
+    # Reducing total_amount requires reducing prepayment_amount first.
+    _execute(
+        url,
+        "UPDATE request_finance SET prepayment_amount = 250.00 "
+        "WHERE request_id = :id",
+        {"id": service_id},
+    )
+    _execute(
+        url,
+        "UPDATE requests SET total_amount = 250.00 WHERE id = :id",
+        {"id": service_id},
+    )
+
+    second_request = _insert_request(
+        url,
+        ids,
+        public_no="2026-000023",
+        direction="service",
+    )
+    exc = _expect_integrity_error(
+        url,
+        "INSERT INTO request_finance (request_id, prepayment_amount) "
+        "VALUES (:id, 1000.01)",
+        {"id": second_request},
+    )
+    assert "prepayment_amount must be 0 when total_amount is NULL" in str(exc)
 
 
 def test_request_participants_bike_source_and_unique_seq(

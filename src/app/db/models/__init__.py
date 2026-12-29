@@ -2,7 +2,10 @@
 
 D-087 Phase 2 registers the five reference/catalog tables; Phase 3 adds the
 ``clients`` and ``admin_users`` tables; Phase 4 adds the ten request tables;
-Phase 5 adds bookings, calendar entries, reservations and booking history.
+Phase 5 adds bookings, calendar entries, reservations and booking history;
+Phase 6 adds financial history, payments, refunds and their history tables,
+then receipts, receipt group binding history and the read-only payment summary
+view mapping.
 Every model module must import ``Base`` from ``app.db.base`` so Alembic sees it.
 """
 
@@ -22,9 +25,17 @@ from app.db.models.request import (
     RequestDraft,
     RequestNumberSequence,
 )
+from app.db.models.payment import Payment
+from app.db.models.payment_history import PaymentHistory
+from app.db.models.payment_refund import PaymentRefund
+from app.db.models.payment_refund_history import PaymentRefundHistory
+from app.db.models.receipt import Receipt
+from app.db.models.receipt_group_history import ReceiptGroupHistory
 from app.db.models.request_details import EnduroDetails, ServiceDetails
 from app.db.models.request_finance import RequestFinance
+from app.db.models.request_finance_history import RequestFinanceHistory
 from app.db.models.request_history import RequestStatusHistory
+from app.db.models.request_payment_summary import RequestPaymentSummary
 from app.db.models.request_items import (
     RequestMotorcycle,
     RequestParticipant,
@@ -45,12 +56,20 @@ __all__ = [
     "MotorcycleModelImage",
     "MotorcycleReservation",
     "MotorcycleUnit",
+    "Payment",
+    "PaymentHistory",
+    "PaymentRefund",
+    "PaymentRefundHistory",
+    "Receipt",
+    "ReceiptGroupHistory",
     "Request",
     "RequestDraft",
     "RequestFinance",
+    "RequestFinanceHistory",
     "RequestMotorcycle",
     "RequestNumberSequence",
     "RequestParticipant",
+    "RequestPaymentSummary",
     "RequestPriceLine",
     "RequestStatusHistory",
     "ServiceDetails",

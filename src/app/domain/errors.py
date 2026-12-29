@@ -8,11 +8,18 @@ class DomainError(Exception):
 
 
 class InvalidStatusTransition(DomainError):
-    """Raised when a request status transition is not allowed by Q-R2."""
+    """Raised when a status transition is not allowed."""
 
-    def __init__(self, current: str, target: str) -> None:
+    def __init__(
+        self,
+        current: str,
+        target: str,
+        *,
+        entity: str = "Request",
+    ) -> None:
         self.current = current
         self.target = target
+        self.entity = entity
         super().__init__(
-            f"Request status transition is not allowed: {current} -> {target}"
+            f"{entity} status transition is not allowed: {current} -> {target}"
         )

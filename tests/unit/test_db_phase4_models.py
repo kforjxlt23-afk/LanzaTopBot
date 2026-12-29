@@ -51,6 +51,7 @@ EXPECTED_COLUMNS = {
         "contact_name",
         "contact_phone",
         "status",
+        "total_amount",
         "admin_comment",
         "created_by_admin_id",
         "created_at",
@@ -112,7 +113,6 @@ EXPECTED_COLUMNS = {
     },
     "request_finance": {
         "request_id",
-        "total_amount",
         "prepayment_required",
         "prepayment_amount",
         "updated_at",
@@ -238,7 +238,7 @@ def _table(name: str):
     return Base.metadata.tables[name]
 
 
-def test_metadata_has_exactly_twenty_one_valid_tables() -> None:
+def test_metadata_has_exactly_twenty_eight_valid_tables() -> None:
     assert set(Base.metadata.tables) == PHASE4_TABLES | {
         "locations",
         "sources",
@@ -251,7 +251,15 @@ def test_metadata_has_exactly_twenty_one_valid_tables() -> None:
         "calendar_entries",
         "motorcycle_reservations",
         "booking_status_history",
+        "request_finance_history",
+        "payments",
+        "payment_history",
+        "payment_refunds",
+        "payment_refund_history",
+        "receipts",
+        "receipt_group_history",
     }
+    assert len(Base.metadata.tables) == 28
     validate_metadata_identifiers(Base.metadata)
 
 
@@ -345,6 +353,12 @@ def test_requests_columns_types_nullability_and_fks() -> None:
         assert table.c[name].nullable is True
     assert isinstance(table.c.status.type, Text)
     assert table.c.status.nullable is False
+    total_amount = table.c.total_amount
+    assert isinstance(total_amount.type, Numeric)
+    assert total_amount.type.precision == 12
+    assert total_amount.type.scale == 2
+    assert total_amount.type.asdecimal is True
+    assert total_amount.nullable is True
 
 
 def test_request_number_sequences_check() -> None:
@@ -368,6 +382,7 @@ def test_requests_checks_encodings_and_regex() -> None:
         "ck_requests_public_no_format",
         "ck_requests_direction",
         "ck_requests_status",
+        "ck_requests_total_amount_non_negative",
     }
     assert "public_no" in checks["ck_requests_public_no_format"]
     assert "9" in checks["ck_requests_public_no_format"]
@@ -377,6 +392,8 @@ def test_requests_checks_encodings_and_regex() -> None:
     for value in RequestStatus:
         assert f"'{value.value}'" in checks["ck_requests_status"]
     assert "completed" not in checks["ck_requests_status"]
+    assert "total_amount IS NULL" in checks["ck_requests_total_amount_non_negative"]
+    assert "total_amount >= 0" in checks["ck_requests_total_amount_non_negative"]
 
 
 def test_request_drafts_columns_and_constraints() -> None:
@@ -581,17 +598,17 @@ def test_request_price_lines_columns_types_and_checks() -> None:
 
 def test_request_finance_columns_and_constraints() -> None:
     table = _table("request_finance")
-    for name in ("total_amount", "prepayment_amount"):
-        column = table.c[name]
-        assert isinstance(column.type, Numeric)
-        assert column.type.precision == 12
-        assert column.type.scale == 2
-        assert column.type.asdecimal is True
-        assert column.nullable is False
+    assert "total_amount" not in table.c
+    column = table.c.prepayment_amount
+    assert isinstance(column.type, Numeric)
+    assert column.type.precision == 12
+    assert column.type.scale == 2
+    assert column.type.asdecimal is True
+    assert column.nullable is False
+    assert column.server_default is not None
     assert isinstance(table.c.prepayment_required.type, Boolean)
     assert table.c.prepayment_required.nullable is False
     assert table.c.prepayment_required.server_default is not None
-    assert table.c.prepayment_amount.server_default is not None
     assert "payment_status" not in table.c
     assert set(table.c.keys()) == EXPECTED_COLUMNS["request_finance"]
 
@@ -600,15 +617,9 @@ def test_request_finance_columns_and_constraints() -> None:
         for c in table.constraints
         if isinstance(c, CheckConstraint)
     }
-    assert set(checks) == {
-        "ck_request_finance_total_amount_non_negative",
-        "ck_request_finance_prepayment_range",
-    }
+    assert set(checks) == {"ck_request_finance_prepayment_amount_non_negative"}
     assert "prepayment_amount >= 0" in checks[
-        "ck_request_finance_prepayment_range"
-    ]
-    assert "prepayment_amount <= total_amount" in checks[
-        "ck_request_finance_prepayment_range"
+        "ck_request_finance_prepayment_amount_non_negative"
     ]
 
 
@@ -701,6 +712,7 @@ def test_required_constraint_names_are_present() -> None:
             "ck_requests_public_no_format",
             "ck_requests_direction",
             "ck_requests_status",
+            "ck_requests_total_amount_non_negative",
             "fk_requests_source_id_sources",
             "fk_requests_client_id_clients",
             "fk_requests_location_id_locations",
@@ -752,8 +764,7 @@ def test_required_constraint_names_are_present() -> None:
         },
         "request_finance": {
             "pk_request_finance",
-            "ck_request_finance_total_amount_non_negative",
-            "ck_request_finance_prepayment_range",
+            "ck_request_finance_prepayment_amount_non_negative",
             "fk_request_finance_request_id_requests",
         },
         "request_status_history": {

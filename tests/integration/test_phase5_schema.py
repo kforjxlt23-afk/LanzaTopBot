@@ -41,6 +41,16 @@ PHASE5_TABLES = {
     "motorcycle_reservations",
     "booking_status_history",
 }
+
+PHASE6_TABLES = {
+    "request_finance_history",
+    "payments",
+    "payment_history",
+    "payment_refunds",
+    "payment_refund_history",
+    "receipts",
+    "receipt_group_history",
+}
 PHASE5_INDEXES = {
     "ix_calendar_entries_request_id",
     "ix_calendar_entries_location_id_start_at",
@@ -428,9 +438,14 @@ def test_phase_5_tables_columns_types_and_defaults(
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
         )
     }
-    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | {
-        "alembic_version"
-    }
+    assert tables == (
+        PHASE2_TABLES
+        | PHASE3_TABLES
+        | PHASE4_TABLES
+        | PHASE5_TABLES
+        | PHASE6_TABLES
+        | {"alembic_version"}
+    )
 
     columns = _fetchall(
         url,
@@ -1574,7 +1589,7 @@ def test_downgrade_0005_to_0004_and_reupgrade(
     upgrade_database,
     downgrade_database,
 ) -> None:
-    upgrade_database(fresh_database_url, "head")
+    upgrade_database(fresh_database_url, "0005")
     url = fresh_database_url
     ids = _seed_dependencies(url)
     request_id, booking_id = _create_booking_with_request(
@@ -1671,7 +1686,7 @@ def test_downgrade_0005_to_0004_and_reupgrade(
         == 1
     )
 
-    upgrade_database(url, "head")
+    upgrade_database(url, "0005")
 
     assert _scalar(url, "SELECT version_num FROM alembic_version") == "0005"
     for table in PHASE5_TABLES:

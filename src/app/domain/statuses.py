@@ -62,6 +62,56 @@ class PaymentAggregateStatus(StrEnum):
     OVERPAID = "overpaid"
 
 
+class RefundStatus(StrEnum):
+    """Statuses of an individual refund (D-088)."""
+
+    PENDING = "pending"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class ActorType(StrEnum):
+    """Actor kind for payments and payment history (D-088)."""
+
+    CLIENT = "client"
+    ADMIN = "admin"
+
+
+REQUEST_FINANCE_HISTORY_EVENT_INITIALIZED = "finance_conditions_initialized"
+REQUEST_FINANCE_HISTORY_EVENT_CHANGED = "finance_conditions_changed"
+
+PAYMENT_HISTORY_EVENT_CREATED = "payment_created"
+PAYMENT_HISTORY_EVENT_AMOUNT_CHANGED = "payment_amount_changed"
+PAYMENT_HISTORY_EVENT_CONFIRMED = "payment_confirmed"
+PAYMENT_HISTORY_EVENT_VOIDED = "payment_voided"
+
+PAYMENT_REFUND_HISTORY_EVENT_CREATED = "refund_created"
+PAYMENT_REFUND_HISTORY_EVENT_COMPLETED = "refund_completed"
+PAYMENT_REFUND_HISTORY_EVENT_CANCELLED = "refund_cancelled"
+
+REQUEST_FINANCE_HISTORY_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        REQUEST_FINANCE_HISTORY_EVENT_INITIALIZED,
+        REQUEST_FINANCE_HISTORY_EVENT_CHANGED,
+    }
+)
+PAYMENT_HISTORY_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        PAYMENT_HISTORY_EVENT_CREATED,
+        PAYMENT_HISTORY_EVENT_AMOUNT_CHANGED,
+        PAYMENT_HISTORY_EVENT_CONFIRMED,
+        PAYMENT_HISTORY_EVENT_VOIDED,
+    }
+)
+PAYMENT_REFUND_HISTORY_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        PAYMENT_REFUND_HISTORY_EVENT_CREATED,
+        PAYMENT_REFUND_HISTORY_EVENT_COMPLETED,
+        PAYMENT_REFUND_HISTORY_EVENT_CANCELLED,
+    }
+)
+
+
 class BikeSource(StrEnum):
     """Whether a participant rides a company motorcycle or their own."""
 

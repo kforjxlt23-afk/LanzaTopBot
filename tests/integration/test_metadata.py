@@ -38,7 +38,16 @@ def test_base_metadata_contains_all_registered_tables_and_is_valid() -> None:
         "calendar_entries",
         "motorcycle_reservations",
         "booking_status_history",
+        "request_finance_history",
+        "payments",
+        "payment_history",
+        "payment_refunds",
+        "payment_refund_history",
+        "receipts",
+        "receipt_group_history",
     }
+    assert len(Base.metadata.tables) == 28
+    assert "request_payment_summary" not in Base.metadata.tables
     validate_metadata_identifiers(Base.metadata)
 
 
@@ -49,12 +58,12 @@ def test_alembic_check_reports_no_pending_changes(
     command.check(make_alembic_config(migrated_database_url))
 
 
-def test_only_migrations_through_phase_5_exist(migrations_dir: str) -> None:
+def test_only_migrations_through_phase_6_stage_2_exist(migrations_dir: str) -> None:
     config = Config()
     config.set_main_option("script_location", migrations_dir)
     script = ScriptDirectory.from_config(config)
 
     revisions = [revision.revision for revision in script.walk_revisions()]
 
-    assert revisions == ["0005", "0004", "0003", "0002", "0001"]
-    assert script.get_current_head() == "0005"
+    assert revisions == ["0007", "0006", "0005", "0004", "0003", "0002", "0001"]
+    assert script.get_current_head() == "0007"

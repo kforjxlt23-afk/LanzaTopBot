@@ -17,15 +17,49 @@ from dataclasses import dataclass
 APPEND_ONLY_TABLES: tuple[str, ...] = (
     "request_status_history",
     "booking_status_history",
+    "request_finance_history",
     "payment_history",
+    "payment_refund_history",
+    "receipt_group_history",
 )
 
 IMMUTABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "requests": ("public_no",),
-    "receipts": ("storage_key", "version_no", "receipt_group_id"),
+    "request_finance": ("request_id",),
+    "payments": (
+        "request_id",
+        "created_by_type",
+        "created_by_client_id",
+        "created_by_admin_id",
+        "created_at",
+        "confirmed_by_admin_id",
+        "confirmed_at",
+        "voided_by_admin_id",
+        "voided_at",
+        "void_reason",
+    ),
+    "payment_refunds": (
+        "payment_id",
+        "amount",
+        "reason",
+        "created_by_admin_id",
+        "created_at",
+    ),
+    "receipts": (
+        "storage_key",
+        "version_no",
+        "receipt_group_id",
+        "request_id",
+    ),
 }
 
-PROTECTED_FROM_DELETE_TABLES: tuple[str, ...] = ("receipts",)
+PROTECTED_FROM_DELETE_TABLES: tuple[str, ...] = (
+    "receipts",
+    "receipt_group_history",
+    "request_finance",
+    "payments",
+    "payment_refunds",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,13 +136,6 @@ PARTIAL_UNIQUE_RULES: tuple[PartialUniqueRule, ...] = (
         table="receipts",
         name="uq_receipts_current_per_group",
         rule="one current receipt version per receipt_group_id",
-        phase=6,
-        doc_ref="docs/data-model.md section 7, section 9",
-    ),
-    PartialUniqueRule(
-        table="receipts",
-        name="uq_receipts_current_per_payment",
-        rule="one current receipt version per payment_id when not null",
         phase=6,
         doc_ref="docs/data-model.md section 7, section 9",
     ),

@@ -18,19 +18,58 @@ def test_append_only_tables_match_documentation() -> None:
     assert APPEND_ONLY_TABLES == (
         "request_status_history",
         "booking_status_history",
+        "request_finance_history",
         "payment_history",
+        "payment_refund_history",
+        "receipt_group_history",
     )
 
 
 def test_immutable_columns_match_documentation() -> None:
     assert IMMUTABLE_COLUMNS == {
         "requests": ("public_no",),
-        "receipts": ("storage_key", "version_no", "receipt_group_id"),
+        "request_finance": ("request_id",),
+        "payments": (
+            "request_id",
+            "created_by_type",
+            "created_by_client_id",
+            "created_by_admin_id",
+            "created_at",
+            "confirmed_by_admin_id",
+            "confirmed_at",
+            "voided_by_admin_id",
+            "voided_at",
+            "void_reason",
+        ),
+        "payment_refunds": (
+            "payment_id",
+            "amount",
+            "reason",
+            "created_by_admin_id",
+            "created_at",
+        ),
+        "receipts": (
+            "storage_key",
+            "version_no",
+            "receipt_group_id",
+            "request_id",
+        ),
     }
 
 
+def test_financial_records_are_protected_from_delete() -> None:
+    assert PROTECTED_FROM_DELETE_TABLES == (
+        "receipts",
+        "receipt_group_history",
+        "request_finance",
+        "payments",
+        "payment_refunds",
+    )
+
+
 def test_receipts_versions_are_protected_from_delete() -> None:
-    assert PROTECTED_FROM_DELETE_TABLES == ("receipts",)
+    assert "receipts" in PROTECTED_FROM_DELETE_TABLES
+    assert "receipt_group_history" in PROTECTED_FROM_DELETE_TABLES
 
 
 def test_participant_limit_matches_documentation() -> None:
@@ -54,7 +93,6 @@ def test_partial_unique_rules_match_documentation() -> None:
         ("locations", "uq_locations_is_default"),
         ("motorcycle_model_images", "uq_motorcycle_model_images_is_primary"),
         ("receipts", "uq_receipts_current_per_group"),
-        ("receipts", "uq_receipts_current_per_payment"),
     }
 
 

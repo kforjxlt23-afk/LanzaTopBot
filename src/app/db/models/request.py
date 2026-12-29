@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 import uuid
 
 from sqlalchemy import (
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 from app.db.constraints import check_in
 from app.db.mixins import TimestampMixin, UuidPkMixin
-from app.db.types import jsonb_type, timestamptz_type, uuid_type
+from app.db.types import jsonb_type, money_type, timestamptz_type, uuid_type
 from app.domain.statuses import RequestDirection, RequestStatus
 
 
@@ -55,6 +56,10 @@ class Request(UuidPkMixin, TimestampMixin, Base):
         ),
         check_in("direction", RequestDirection, table="requests", rule="direction"),
         check_in("status", RequestStatus, table="requests", rule="status"),
+        CheckConstraint(
+            "total_amount IS NULL OR total_amount >= 0",
+            name="ck_requests_total_amount_non_negative",
+        ),
         Index("ix_requests_source_id", "source_id"),
         Index("ix_requests_client_id", "client_id"),
         Index("ix_requests_location_id", "location_id"),
@@ -83,6 +88,10 @@ class Request(UuidPkMixin, TimestampMixin, Base):
     contact_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    total_amount: Mapped[Decimal | None] = mapped_column(
+        money_type(),
+        nullable=True,
+    )
     admin_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
         uuid_type(),

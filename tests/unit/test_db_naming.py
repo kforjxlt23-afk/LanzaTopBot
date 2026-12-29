@@ -152,7 +152,15 @@ def test_base_metadata_contains_all_registered_phase_tables() -> None:
         "calendar_entries",
         "motorcycle_reservations",
         "booking_status_history",
+        "request_finance_history",
+        "payments",
+        "payment_history",
+        "payment_refunds",
+        "payment_refund_history",
+        "receipts",
+        "receipt_group_history",
     }
+    assert "request_payment_summary" not in Base.metadata.tables
     validate_metadata_identifiers(Base.metadata)
 
 

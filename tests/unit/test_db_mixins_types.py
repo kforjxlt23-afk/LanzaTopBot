@@ -167,6 +167,14 @@ def test_local_test_base_does_not_pollute_global_base() -> None:
         "calendar_entries",
         "motorcycle_reservations",
         "booking_status_history",
+        "request_finance_history",
+        "payments",
+        "payment_history",
+        "payment_refunds",
+        "payment_refund_history",
+        "receipts",
+        "receipt_group_history",
     }
+    assert "request_payment_summary" not in Base.metadata.tables
     assert "dummy_timestamps" not in Base.metadata.tables
     assert "dummy_created" not in Base.metadata.tables

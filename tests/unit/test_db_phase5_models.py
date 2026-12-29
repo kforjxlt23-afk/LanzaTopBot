@@ -134,8 +134,8 @@ def _table(name: str):
     return Base.metadata.tables[name]
 
 
-def test_metadata_has_exactly_twenty_one_valid_tables() -> None:
-    assert len(Base.metadata.tables) == 21
+def test_metadata_has_exactly_twenty_eight_valid_tables() -> None:
+    assert len(Base.metadata.tables) == 28
     assert PHASE5_TABLES <= set(Base.metadata.tables)
     validate_metadata_identifiers(Base.metadata)
 

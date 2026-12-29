@@ -44,6 +44,16 @@ PHASE5_TABLES = {
     "booking_status_history",
 }
 
+PHASE6_TABLES = {
+    "request_finance_history",
+    "payments",
+    "payment_history",
+    "payment_refunds",
+    "payment_refund_history",
+    "receipts",
+    "receipt_group_history",
+}
+
 
 def _fetchall(
     url: URL,
@@ -106,9 +116,14 @@ def test_phase_2_tables_and_columns_exist(migrated_database_url: URL) -> None:
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
         )
     }
-    assert tables == PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | {
-        "alembic_version"
-    }
+    assert tables == (
+        PHASE2_TABLES
+        | PHASE3_TABLES
+        | PHASE4_TABLES
+        | PHASE5_TABLES
+        | PHASE6_TABLES
+        | {"alembic_version"}
+    )
 
     columns = _fetchall(
         migrated_database_url,

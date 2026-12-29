@@ -1,10 +1,10 @@
 # Модель данных D-087
 
-Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6) и расширенная D-088 для Phase 6. Документ описывает **целевую схему БД**. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) — коммит `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — коммит `c3512a1`; Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) — коммит `24a8b17`; Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`) — коммит `df2f1e5`. **Фактически сейчас:** 21 таблица, миграции `0001`–`0005`, head `0005`. **Целевая модель после Phase 6:** 28 таблиц и 1 VIEW (`request_payment_summary`), миграции `0006`–`0007`. Документация Phase 6 согласована (D-088), но реализация Phase 6 не начата: 7 целевых таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`) и VIEW ещё не созданы. Вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4; решения Phase 6 согласованы владельцем и зафиксированы в D-088.
+Предметная модель Lanza Top, утверждённая в D-087 (включая закрытые вопросы Q-R1–Q-R6) и расширенная D-088 для Phase 6. Документ описывает **фактическую схему БД** после миграций `0001`–`0007`. **Статус реализации:** Фаза 0 (документация) — коммит `ce9b814`; Фаза 1 (конвенции, типы, mixin'ы, enum'ы) — коммит `c9a76af`; Фаза 2 (пять таблиц `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и seed `python -m app.db.seed`) — коммит `75a7ec6`; Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`) — коммит `c3512a1`; Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004`, нумерация `YYYY-NNNNNN`) — коммит `24a8b17`; Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`) — коммит `df2f1e5`. **Этапы 1 и 2 Phase 6 (D-088) реализованы и проверены:** 7 таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`), VIEW `request_payment_summary`, миграции `0006`–`0007`, head `0007`; изменения не закоммичены. **Фактически сейчас:** **28 таблиц**, миграции `0001`–`0007`, head `0007`, **1 VIEW** (`request_payment_summary`). Фаза 7 (parity, документация, приёмка) не начата. Вопросы Q1, Q2 и Q5 закрыты владельцем перед Фазой 4; решения Phase 6 согласованы владельцем и зафиксированы в D-088.
 
 ## 1. Объём и состав
 
-**Целевая модель после Phase 6: 28 таблиц и 1 VIEW. Фактически сейчас: 21 таблица (миграции `0001`–`0005`); таблицы и VIEW с пометкой «целевая Phase 6» не созданы.**
+**Фактически реализовано: 28 таблиц и 1 VIEW (миграции `0001`–`0007`, head `0007`).** Этапы 1–2 Phase 6 реализованы и проверены, изменения не закоммичены.
 
 | № | Группа | Объект | Назначение | Статус |
 |---|---|---|---|---|
@@ -16,27 +16,27 @@
 | 6 | Клиенты | `clients` | Карточки клиентов | реализовано |
 | 7 | Администраторы | `admin_users` | Учётные записи администраторов | реализовано |
 | 8 | Заявки | `request_number_sequences` | Годовой счётчик номеров заявок | реализовано |
-| 9 | Заявки | `requests` | Общая заявка (прокат и сервис); `total_amount` — целевое поле Phase 6 | реализовано (без `total_amount`) |
+| 9 | Заявки | `requests` | Общая заявка (прокат и сервис); `total_amount` nullable | реализовано |
 | 10 | Заявки | `request_drafts` | Долговременные черновики (TTL 7 дней) | реализовано |
 | 11 | Заявки | `enduro_details` | Параметры заявки на прокат | реализовано |
 | 12 | Заявки | `service_details` | Описание обращения в сервис | реализовано |
 | 13 | Заявки | `request_participants` | Участники и размеры экипировки | реализовано |
 | 14 | Заявки | `request_motorcycles` | Агрегированные строки техники компании | реализовано |
 | 15 | Заявки | `request_price_lines` | Детализация расчёта | реализовано |
-| 16 | Заявки | `request_finance` | Условия предоплаты заявки (до Phase 6 также хранит `total_amount`) | реализовано (целевая структура — Phase 6) |
+| 16 | Заявки | `request_finance` | Условия предоплаты заявки (`total_amount` перенесён в `requests` миграцией `0006`) | реализовано |
 | 17 | История | `request_status_history` | История статусов заявки (append-only) | реализовано |
 | 18 | Брони | `bookings` | Брони проката | реализовано |
 | 19 | Календарь | `calendar_entries` | Записи общего календаря | реализовано |
 | 20 | Резервации | `motorcycle_reservations` | Резервации физических экземпляров | реализовано |
 | 21 | История | `booking_status_history` | История статусов брони (append-only) | реализовано |
-| 22 | История | `request_finance_history` | История изменений финансовых условий (append-only) | целевая Phase 6 |
-| 23 | Платежи | `payments` | Отдельные платежи (1:N к заявке) | целевая Phase 6 |
-| 24 | Платежи | `payment_history` | История изменений платежа (append-only) | целевая Phase 6 |
-| 25 | Возвраты | `payment_refunds` | Возвраты по подтверждённым платежам | целевая Phase 6 |
-| 26 | Возвраты | `payment_refund_history` | История изменений возвратов (append-only) | целевая Phase 6 |
-| 27 | Чеки | `receipts` | Версии чеков | целевая Phase 6 |
-| 28 | Чеки | `receipt_group_history` | История привязки групп чеков к платежам (append-only) | целевая Phase 6 |
-| — | VIEW | `request_payment_summary` | Вычисляемый сводный статус оплаты заявки | целевая Phase 6 |
+| 22 | История | `request_finance_history` | История изменений финансовых условий (append-only) | реализовано |
+| 23 | Платежи | `payments` | Отдельные платежи (1:N к заявке) | реализовано |
+| 24 | Платежи | `payment_history` | История изменений платежа (append-only) | реализовано |
+| 25 | Возвраты | `payment_refunds` | Возвраты по подтверждённым платежам | реализовано |
+| 26 | Возвраты | `payment_refund_history` | История изменений возвратов (append-only) | реализовано |
+| 27 | Чеки | `receipts` | Версии чеков | реализовано |
+| 28 | Чеки | `receipt_group_history` | История привязки групп чеков к платежам (append-only) | реализовано |
+| — | VIEW | `request_payment_summary` | Вычисляемый сводный статус оплаты заявки | реализовано |
 
 Вне D-087 (добавляются позднее): таблицы Google-синхронизации (`google_calendars`, `google_outbox`, `google_sync_log`, `google_conflicts`), `admin_sessions`, `admin_audit_log`, `notification_log`, `processed_updates`, таблицы FSM.
 
@@ -206,7 +206,7 @@ Seed — 8 значений в порядке `sort_order` 0–7: `telegram`/«T
 
 ## 5. Заявки, черновики, участники и финансы
 
-> **Статус Phase 6:** изменения `requests.total_amount`, перенос стоимости из `request_finance` и таблица `request_finance_history` — целевая модель после миграции `0006`; фактически сейчас (миграция `0004`) `total_amount` находится в `request_finance` как `NOT NULL`, а `request_finance_history` отсутствует.
+> **Статус Phase 6:** изменения `requests.total_amount`, перенос стоимости из `request_finance` и таблица `request_finance_history` реализованы миграцией `0006` (Этап 1 Phase 6, изменения не закоммичены); `total_amount` находится в `requests` как nullable, `request_finance_history` создана.
 
 ### `request_number_sequences`
 
@@ -241,7 +241,7 @@ RETURNING last_value;
 | `contact_name` | text NULL |
 | `contact_phone` | text NULL |
 | `status` | text NOT NULL, CHECK `IN ('new','pending_confirmation','confirmed','rejected','cancelled')` |
-| `total_amount` | `NUMERIC(12,2)` NULL, CHECK `total_amount IS NULL OR total_amount >= 0` — целевое поле Phase 6; `NULL` — стоимость не назначена, `0` — бесплатная заявка |
+| `total_amount` | `NUMERIC(12,2)` NULL, CHECK `total_amount IS NULL OR total_amount >= 0`; `NULL` — стоимость не назначена, `0` — бесплатная заявка |
 | `admin_comment` | text NULL |
 | `created_by_admin_id` | UUID NULL FK → `admin_users.id` |
 | `created_at`, `updated_at` | timestamptz NOT NULL DEFAULT now() |
@@ -250,7 +250,7 @@ RETURNING last_value;
 
 Начальный статус после отправки — `new`. Единая нумерация для «Прокат» и «Сервис». Статуса `completed` нет.
 
-**Phase 6 (целевая модель, не реализовано):** `total_amount` переносится из `request_finance` в `requests` без потери значений; `NULL` и `0` различаются. Менять `total_amount` может только admin/owner; изменения фиксируются в `request_finance_history`.
+**Phase 6 (реализовано миграцией `0006`):** `total_amount` перенесён из `request_finance` в `requests` без потери значений; `NULL` и `0` различаются. Менять `total_amount` может только admin/owner (уровень домена/интерфейса); изменения фиксируются в `request_finance_history`.
 
 ### `request_drafts`
 
@@ -338,7 +338,7 @@ Q5 закрыт владельцем: `quantity` и `hours` — `NUMERIC(12,2)` 
 
 ### `request_finance`
 
-**Целевая структура Phase 6 (не реализовано); фактически сейчас (миграция `0004`) дополнительно содержит `total_amount NUMERIC(12,2) NOT NULL` и CHECK `prepayment_amount <= total_amount`.**
+**Структура после миграции `0006` (реализовано):** `total_amount` перенесён в `requests`; прежние `request_finance.total_amount` и CHECK `prepayment_amount <= total_amount` удалены.
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -349,7 +349,7 @@ Q5 закрыт владельцем: `quantity` и `hours` — `NUMERIC(12,2)` 
 
 Один `request_finance` на заявку. Хранимого поля `payment_status` нет. После переноса `total_amount` в `requests` прежнее ограничение `prepayment_amount <= total_amount` реализуется межтабличным триггером: значение `prepayment_amount <= requests.total_amount`, при `total_amount IS NULL` недопустимо `prepayment_amount > 0`. Дополнительные CHECK-связи между `prepayment_required` и `prepayment_amount` не вводятся.
 
-### `request_finance_history` (целевая Phase 6)
+### `request_finance_history`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -456,11 +456,11 @@ Append-only: UPDATE и DELETE запрещены триггером `trg_booking
 
 Обычная ручная запись — `confirmed`; предварительная — `tentative`. Сервисный визит мотоциклы не резервирует.
 
-## 7. Платежи, возвраты, чеки и сводный статус (целевая модель Phase 6)
+## 7. Платежи, возвраты, чеки и сводный статус
 
-> **Статус Phase 6:** все таблицы и VIEW этого раздела — целевые; фактически сейчас они не созданы (миграции `0001`–`0005`). Целевые миграции: `0006` (платежи, возвраты, история, ограничения) и `0007` (чеки, история привязки групп, VIEW).
+> **Статус Phase 6:** все таблицы и VIEW этого раздела реализованы миграциями `0006`–`0007` (Этапы 1 и 2 Phase 6; изменения не закоммичены), head `0007`. Миграции: `0006` (платежи, возвраты, история, ограничения и триггеры) и `0007` (чеки, история привязки групп, VIEW).
 
-### `payments` (целевая Phase 6)
+### `payments`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -493,7 +493,7 @@ Append-only: UPDATE и DELETE запрещены триггером `trg_booking
 - к `voided` платежу нельзя добавлять новые чеки; ранее загруженные чеки сохраняются;
 - платежи не удаляются; `payment_history` — append-only.
 
-### `payment_history` (целевая Phase 6)
+### `payment_history`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -510,7 +510,7 @@ Append-only: UPDATE и DELETE запрещены триггером `trg_booking
 
 Append-only: UPDATE и DELETE запрещены триггером. Для события изменения суммы обязательны `old_amount` и `new_amount`, а актор — admin/owner; для `voided` обязательна причина и актор admin/owner; для `confirmed` актор — admin/owner.
 
-### `payment_refunds` (целевая Phase 6)
+### `payment_refunds`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -536,7 +536,7 @@ Append-only: UPDATE и DELETE запрещены триггером. Для со
 - сумма всех возвратов в статусах `pending` и `completed` по платежу не должна превышать `payments.amount` подтверждённого платежа; конкурентная защита от превышения лимита обеспечивается средствами PostgreSQL (блокировка/триггер), а не только Python;
 - возвраты не удаляются.
 
-### `payment_refund_history` (целевая Phase 6)
+### `payment_refund_history`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -551,7 +551,7 @@ Append-only: UPDATE и DELETE запрещены триггером. Для со
 
 Append-only: UPDATE и DELETE запрещены триггером.
 
-### `receipts` (целевая Phase 6)
+### `receipts`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -580,12 +580,13 @@ Append-only: UPDATE и DELETE запрещены триггером.
 - partial unique `uq_receipts_current_per_group` по `(receipt_group_id) WHERE is_current` — одна текущая версия на группу;
 - `uq_receipts_current_per_payment` **не создаётся**: один платёж может иметь несколько независимых групп чеков;
 - новая версия атомарно заменяет текущую (прежняя становится не текущей с `replaced_at`); старые версии сохраняются и не удаляются;
-- ключевые поля (`storage_key`, `version_no`, `receipt_group_id`, `request_id`) неизменяемы; DELETE запрещён триггером; `is_current`/`replaced_at` изменяются только при атомарной замене версии или привязке группы;
+- ключевые поля (`storage_key`, `version_no`, `receipt_group_id`, `request_id`) неизменяемы; поля загрузки (`upload_source`, `uploaded_by_type`, `uploaded_by_client_id`, `uploaded_by_admin_id`, `uploaded_at`) также запрещены к прямому изменению триггером; DELETE запрещён триггером;
+- `is_current`/`replaced_at` изменяются только при атомарной замене версии (прежняя текущая получает `is_current = false` и `replaced_at`); привязка группы к платежу изменяет только `payment_id` всех версий группы и не изменяет `is_current`/`replaced_at`;
 - чек можно загрузить к заявке до платежа (`payment_id = NULL`) или сразу к платежу; позднее группа может быть привязана к платежу (тот же `request_id`) с записью в `receipt_group_history`; `payment_id` обновляется всем версиям группы атомарно;
 - новые чеки к `voided` платежу запрещены триггером; ранее загруженные сохраняются;
 - статусы недействительности чеков не вводятся.
 
-### `receipt_group_history` (целевая Phase 6)
+### `receipt_group_history`
 
 | Поле | Тип / ограничение |
 |---|---|
@@ -602,9 +603,10 @@ Append-only: UPDATE и DELETE запрещены триггером.
 - CHECK `old_payment_id IS DISTINCT FROM new_payment_id`;
 - `new_payment_id` должен принадлежать той же заявке `request_id`;
 - индекс `(receipt_group_id, changed_at)`;
-- в текущем согласованном сценарии предусмотрена привязка `NULL → payment_id`; правила повторной привязки, отвязки или иных переходов не добавляются.
+- в текущем согласованном сценарии предусмотрена привязка `NULL → payment_id`; правила повторной привязки, отвязки или иных переходов не добавляются;
+- известное ограничение: без отдельной таблицы `receipt_groups` невозможно отличить ручное создание записи истории для изначально оплаченной группы от намеренной поздней привязки; схема для этого не расширяется и `receipt_groups` не создаётся.
 
-### VIEW `request_payment_summary` (целевая Phase 6)
+### VIEW `request_payment_summary`
 
 Вычисляемый (не хранимое поле) сводный статус оплаты заявки. VIEW включает **все заявки** и раздельно агрегирует платежи и возвраты (отдельными подзапросами/CTE), чтобы JOIN не размножал суммы. Стоимость берётся из `requests.total_amount`; `prepayment_amount` в расчётах не участвует.
 
@@ -669,7 +671,7 @@ Append-only: UPDATE и DELETE запрещены триггером.
 
 ## 9. Ограничения целостности и триггеры
 
-> **Статус Phase 6:** правила и объекты, относящиеся к `requests.total_amount`, `request_finance_history`, платежам, возвратам, чекам, `receipt_group_history` и VIEW, — целевые (миграции `0006`–`0007`); фактически сейчас они не созданы.
+> **Статус Phase 6:** правила и объекты, относящиеся к `requests.total_amount`, `request_finance_history`, платежам, возвратам, чекам, `receipt_group_history` и VIEW, реализованы миграциями `0006`–`0007` (Этапы 1–2 Phase 6, изменения не закоммичены).
 
 ### Триггеры
 
@@ -679,22 +681,29 @@ Append-only: UPDATE и DELETE запрещены триггером.
 | `requests` / `request_participants` | DEFERRABLE INITIALLY DEFERRED constraint trigger: на COMMIT у Enduro-заявки от 1 до 10 участников; к Service-заявке это ограничение не применяется |
 | `request_status_history`, `booking_status_history` | UPDATE/DELETE запрещены |
 | `requests.public_no` | UPDATE запрещён |
-| `request_finance` / `requests` (целевая Phase 6) | межтабличная проверка условий предоплаты: `prepayment_amount <= requests.total_amount`; при `total_amount IS NULL` недопустимо `prepayment_amount > 0`; блокировка заявки/финансов от конкурентного изменения |
-| `request_finance_history` (целевая Phase 6) | append-only: UPDATE/DELETE запрещены; запись только admin/owner при изменении условий |
-| `payments` (целевая Phase 6) | статусные переходы: создание только `awaiting_verification`; `awaiting_verification → confirmed|voided`; `voided` только с причиной; подтверждение/аннулирование только admin/owner; изменение суммы только в `awaiting_verification` admin/owner с записью в `payment_history`; запрет DELETE |
-| `payment_history` (целевая Phase 6) | append-only: UPDATE/DELETE запрещены |
-| `payment_refunds` (целевая Phase 6) | создание только `pending` admin/owner; `pending → completed|cancelled` только admin/owner; отмена только с причиной; финальность `completed`/`cancelled`; запрет DELETE |
-| `payment_refund_history` (целевая Phase 6) | append-only: UPDATE/DELETE запрещены |
-| конкурентная защита возвратов (целевая Phase 6) | PostgreSQL-level guard: сумма `pending + completed` возвратов по платежу не превышает сумму подтверждённого платежа при конкурентных операциях |
-| `receipts` (целевая Phase 6) | запрет изменения `storage_key`/`version_no`/`receipt_group_id`/`request_id`; запрет DELETE; атомарная замена текущей версии (прежняя снимает `is_current`, получает `replaced_at`); запрет новых чеков к `voided` платежу; проверка принадлежности платежа той же заявке |
-| привязка группы чеков (целевая Phase 6) | атомарное обновление `payment_id` всех версий группы и вставка события в `receipt_group_history` в одной транзакции |
-| `receipt_group_history` (целевая Phase 6) | append-only и защита от DELETE; `old_payment_id IS DISTINCT FROM new_payment_id`; `new_payment_id` принадлежит той же заявке |
+| `request_finance` / `requests` | `trg_request_finance_conditions` и `trg_requests_total_amount_guard`: межтабличная проверка условий предоплаты `prepayment_amount <= requests.total_amount`; при `total_amount IS NULL` недопустимо `prepayment_amount > 0`; блокировка заявки/финансов от конкурентного изменения |
+| `request_finance_history` | `trg_request_finance_history_append_only` и `trg_request_finance_history_truncate_guard`: append-only (UPDATE/DELETE запрещены), TRUNCATE запрещён; запись только admin/owner при изменении условий — полномочия уровня домена/интерфейса |
+| `payments` | `trg_payments_mutation` и `trg_payments_delete_guard`: создание только `awaiting_verification`; `awaiting_verification → confirmed|voided`; `voided` только с причиной; структурная согласованность полей подтверждения/аннулирования; изменение суммы только в `awaiting_verification` с записью новой суммы в `payment_history`; запрет DELETE; полномочия admin/owner — уровень домена/интерфейса |
+| `payment_history` | `trg_payment_history_append_only` и `trg_payment_history_truncate_guard`: append-only (UPDATE/DELETE запрещены), TRUNCATE запрещён |
+| `payment_refunds` | `trg_payment_refunds_mutation` и `trg_payment_refunds_delete_guard`: возвраты только по подтверждённому платежу; создание только `pending`; `pending → completed|cancelled`; отмена только с причиной; финальность `completed`/`cancelled`; запрет DELETE; полномочия admin/owner — уровень домена/интерфейса |
+| `payment_refund_history` | `trg_payment_refund_history_append_only` и `trg_payment_refund_history_truncate_guard`: append-only (UPDATE/DELETE запрещены), TRUNCATE запрещён |
+| конкурентная защита возвратов | PostgreSQL-level guard (`trg_payment_refunds_mutation` с `FOR UPDATE` платежа): сумма `pending + completed` возвратов по платежу не превышает сумму подтверждённого платежа при конкурентных операциях |
+| `receipts` | `trg_receipts_mutation`, `trg_receipts_delete_guard`, `trg_receipts_truncate_guard`: запрет прямого изменения `storage_key`/`version_no`/`receipt_group_id`/`request_id` и полей загрузки (`upload_source`, `uploaded_by_type`, `uploaded_by_client_id`, `uploaded_by_admin_id`, `uploaded_at`); запрет DELETE и TRUNCATE; атомарная замена текущей версии во вложенном UPDATE триггера (прежняя снимает `is_current`, получает `replaced_at`); прямой UPDATE — только `NULL → payment_id`; запрет новых чеков к `voided` платежу; проверка принадлежности платежа той же заявке |
+| привязка группы чеков | `trg_receipts_binding_consistency` и `trg_receipt_group_history_binding_consistency` (deferred): согласованность `payment_id` всех версий группы и записи истории; advisory-lock по `receipt_group_id` → `payments FOR SHARE` → строки чеков/истории; атомарное обновление `payment_id` всех версий группы и вставка события в `receipt_group_history` в одной транзакции; поддержан только сценарий `NULL → payment_id` |
+| `receipt_group_history` | `trg_receipt_group_history_validate_insert`, `trg_receipt_group_history_append_only`, `trg_receipt_group_history_truncate_guard`: append-only, запрет DELETE/TRUNCATE; `old_payment_id IS DISTINCT FROM new_payment_id`; `new_payment_id` принадлежит той же заявке; одна запись истории на группу в согласованном сценарии |
+
+**Разграничение полномочий:** правила «только admin/owner создаёт/подтверждает/аннулирует/меняет сумму/оформляет возвраты» относятся к уровню домена/интерфейса и не обеспечиваются отдельной RBAC-моделью PostgreSQL. База данных обеспечивает структурные ограничения (FK, статусы, причины, согласованность полей) и конкурентную защиту; на уровне БД фиксируется только структурная принадлежность субъекта (`client`/`admin`, ссылки на `clients`/`admin_users`).
+
+**Технические наблюдения Phase 6 (не исправлялись; не являются исправленными дефектами):**
+
+1. **Потенциальный deadlock триггеров условий:** `enforce_request_finance_conditions` и `enforce_requests_total_amount_conditions` при одновременном изменении `requests.total_amount` и `request_finance.prepayment_amount` одной заявки могут взаимно блокировать строки. PostgreSQL должен отменить одну из транзакций ошибкой deadlock; данные при этом не повреждаются. Критичность низкая; рекомендуется вынести в отдельную техническую задачу для последующего рассмотрения.
+2. **Описательный реестр `IMMUTABLE_COLUMNS` в `src/app/db/integrity.py`** не является исчерпывающим описанием всех SQL-правил: некоторые поля условно изменяемы (например, поля подтверждения/аннулирования `payments` заполняются при смене статуса и защищены триггером от изменения без смены статуса), а часть неизменяемых полей `receipts` (поля загрузки) не перечислена в реестре, хотя запрещена триггером. Окончательная защита целостности обеспечивается PostgreSQL-триггерами; `integrity.py` не изменялся.
 
 ### CHECK и уникальность
 
 - `requests.public_no` UNIQUE + формат `^\d{4}-\d{6}$`.
 - `requests.direction IN ('enduro','service')`; `requests.status` — 5 значений.
-- `requests.total_amount` (целевая Phase 6): `NUMERIC(12,2) NULL`, CHECK `total_amount IS NULL OR total_amount >= 0`; `NULL` — не назначена, `0` — бесплатная заявка.
+- `requests.total_amount`: `NUMERIC(12,2) NULL`, CHECK `total_amount IS NULL OR total_amount >= 0`; `NULL` — не назначена, `0` — бесплатная заявка.
 - `enduro_details.paid_hours BETWEEN 1 AND 7`.
 - `clients.telegram_id`, `clients.phone_normalized`, `admin_users.telegram_id` — UNIQUE nullable, без CHECK «хотя бы один».
 - `admin_users.login` UNIQUE NOT NULL; `role IN ('owner','admin')`.
@@ -707,18 +716,18 @@ Append-only: UPDATE и DELETE запрещены триггером.
 - `request_participants` UNIQUE(`request_id`, `seq`); CHECK `bike_source IN ('company','own')`; CHECK `bike_source <> 'company' OR motorcycle_model_id IS NOT NULL` (Q1).
 - `request_motorcycles` UNIQUE(`request_id`, `model_id`); CHECK `quantity > 0`, `hours > 0`, `unit_price_snapshot >= 0`, `line_total >= 0`.
 - `request_price_lines`: CHECK `quantity > 0`, `hours IS NULL OR hours > 0`, `unit_price >= 0`, `amount >= 0` (Q5).
-- `request_finance` (целевая Phase 6): после переноса `total_amount` в `requests` — CHECK `prepayment_amount >= 0`; CHECK `prepayment_amount <= total_amount` на уровне таблицы не создаётся, правило обеспечивается межтабличным триггером; фактически сейчас (0004) `total_amount` и CHECK `prepayment_amount <= total_amount` ещё находятся в `request_finance`.
-- `request_finance_history` (целевая Phase 6): индексы `(request_id, changed_at)` и `changed_by_admin_id`; append-only.
+- `request_finance`: после миграции `0006` `total_amount` перенесён в `requests`, CHECK `prepayment_amount >= 0`; CHECK `prepayment_amount <= total_amount` на уровне таблицы не создаётся, правило обеспечивается межтабличным триггером.
+- `request_finance_history`: индексы `(request_id, changed_at)` и `changed_by_admin_id`; append-only.
 - `request_status_history`: CHECK `to_status` входит в 5 статусов заявки; CHECK `from_status IS NULL OR from_status` входит в те же 5 статусов.
 - `bookings.request_id` UNIQUE; `calendar_entries.booking_id` UNIQUE.
 - `calendar_entries.entry_type` — 4 значения; `status` — 4 значения; обе временные границы или обе NULL; `end_at > start_at` при наличии; CHECK-матрица привязок по `entry_type`.
 - `booking_status_history.from_status` NULL или одно из 4 значений статуса брони; `to_status` — одно из 4 значений; матрица переходов не дублируется.
-- `payments` (целевая Phase 6): `amount > 0`; `status` — 3 значения (`awaiting_verification`, `confirmed`, `voided`); CHECK согласованности `created_by_type`/`created_by_client_id`/`created_by_admin_id`; CHECK согласованности статуса с полями подтверждения/аннулирования и `void_reason`; индексы по `request_id`, `status`.
-- `payment_history` (целевая Phase 6): `event_type`, `old_status`/`new_status`, `old_amount`/`new_amount`; для изменения суммы обязательны оба значения суммы; для аннулирования обязательна причина; индексы `(payment_id, created_at)`, `actor_admin_id`.
-- `payment_refunds` (целевая Phase 6): `amount > 0`; `status` — 3 значения; CHECK согласованности статуса с `completed_*`/`cancelled_*`/`cancel_reason`; индексы по `payment_id`, `status`.
-- `payment_refund_history` (целевая Phase 6): append-only; индекс `(refund_id, created_at)`.
-- `receipts` (целевая Phase 6): UNIQUE(`receipt_group_id`, `version_no`); partial unique `uq_receipts_current_per_group` по `(receipt_group_id) WHERE is_current`; **partial unique `uq_receipts_current_per_payment` не создаётся**; CHECK `version_no > 0`; CHECK согласованности `uploaded_by_type` с субъектными FK; `upload_source` — `TEXT NOT NULL` без CHECK/enum допустимых значений; индексы по `request_id`, `payment_id`, `receipt_group_id`.
-- `receipt_group_history` (целевая Phase 6): CHECK `old_payment_id IS DISTINCT FROM new_payment_id`; индекс `(receipt_group_id, changed_at)`.
+- `payments`: `amount > 0`; `status` — 3 значения (`awaiting_verification`, `confirmed`, `voided`); CHECK согласованности `created_by_type`/`created_by_client_id`/`created_by_admin_id`; CHECK согласованности статуса с полями подтверждения/аннулирования и `void_reason`; индексы по `request_id`, `status`.
+- `payment_history`: `event_type`, `old_status`/`new_status`, `old_amount`/`new_amount`; для изменения суммы обязательны оба значения суммы; для аннулирования обязательна причина; индексы `(payment_id, created_at)`, `actor_admin_id`.
+- `payment_refunds`: `amount > 0`; `status` — 3 значения; CHECK согласованности статуса с `completed_*`/`cancelled_*`/`cancel_reason`; индексы по `payment_id`, `status`.
+- `payment_refund_history`: append-only; индекс `(refund_id, created_at)`.
+- `receipts`: UNIQUE(`receipt_group_id`, `version_no`); partial unique `uq_receipts_current_per_group` по `(receipt_group_id) WHERE is_current`; **partial unique `uq_receipts_current_per_payment` не создаётся**; CHECK `version_no > 0`; CHECK согласованности `uploaded_by_type` с субъектными FK; `upload_source` — `TEXT NOT NULL` без CHECK/enum допустимых значений; индексы по `request_id`, `payment_id`, `receipt_group_id`.
+- `receipt_group_history`: CHECK `old_payment_id IS DISTINCT FROM new_payment_id`; индекс `(receipt_group_id, changed_at)`.
 - `request_drafts.expires_at > created_at`; `direction IN ('enduro','service')`; `requests.direction` и `request_drafts.direction` независимы от наличия строки `enduro_details`/`service_details` — соответствие обеспечивает приложение без DB-триггеров/CHECK.
 - `motorcycle_reservations`: `source_type IN ('enduro_booking','manual_block')`; ровно один источник (`enduro_booking` → `booking_id` NOT NULL, `calendar_entry_id` NULL; `manual_block` → `calendar_entry_id` NOT NULL, `booking_id` NULL); CHECK непустого полуоткрытого периода `[)`; EXCLUDE по активным резервациям.
 
@@ -730,14 +739,14 @@ clients   1─N requests            clients   1─N request_drafts
 sources   1─N requests
 admin_users 1─N requests (created_by_admin_id)
 admin_users 1─N request_status_history / booking_status_history
-admin_users 1─N request_finance_history (changed_by_admin_id) [целевая Phase 6]
-admin_users 1─N payments (created/confirmed/voided) [целевая Phase 6]
-admin_users 1─N payment_history (actor_admin_id) [целевая Phase 6]
-admin_users 1─N payment_refunds (created/completed/cancelled) [целевая Phase 6]
-admin_users 1─N payment_refund_history [целевая Phase 6]
-admin_users 1─N receipts (uploaded_by_admin_id) [целевая Phase 6]
-clients 1─N payments (created_by_client_id) [целевая Phase 6]
-clients 1─N receipts (uploaded_by_client_id) [целевая Phase 6]
+admin_users 1─N request_finance_history (changed_by_admin_id)
+admin_users 1─N payments (created/confirmed/voided)
+admin_users 1─N payment_history (actor_admin_id)
+admin_users 1─N payment_refunds (created/completed/cancelled)
+admin_users 1─N payment_refund_history
+admin_users 1─N receipts (uploaded_by_admin_id)
+clients 1─N payments (created_by_client_id)
+clients 1─N receipts (uploaded_by_client_id)
 
 motorcycle_models 1─N motorcycle_model_images
 motorcycle_models 1─N motorcycle_units
@@ -752,10 +761,10 @@ requests 1─N request_price_lines
 requests 1─1 request_finance
 requests 0..1─1 bookings
 requests 1─N request_status_history
-requests 1─N request_finance_history [целевая Phase 6]
-requests 1─N payments [целевая Phase 6]
-requests 1─N receipts [целевая Phase 6]
-requests 1─N receipt_group_history [целевая Phase 6]
+requests 1─N request_finance_history
+requests 1─N payments
+requests 1─N receipts
+requests 1─N receipt_group_history
 
 request_drafts 0..1─1 requests (submitted_request_id)
 bookings 1─N booking_status_history
@@ -763,13 +772,13 @@ bookings 1─N motorcycle_reservations
 motorcycle_units 1─N motorcycle_reservations
 calendar_entries 1─N motorcycle_reservations
 calendar_entries 0..1─1 bookings (booking_id UNIQUE)
-payments 1─N payment_history [целевая Phase 6]
-payments 1─N payment_refunds [целевая Phase 6]
-payment_refunds 1─N payment_refund_history [целевая Phase 6]
-payments 0..1─N receipts (payment_id nullable; несколько независимых групп) [целевая Phase 6]
-receipt_group (логический receipt_group_id) 1─N receipts [целевая Phase 6]
-receipt_group (логический receipt_group_id) 1─N receipt_group_history [целевая Phase 6]
-payments 0..1─N receipt_group_history (old_payment_id/new_payment_id) [целевая Phase 6]
+payments 1─N payment_history
+payments 1─N payment_refunds
+payment_refunds 1─N payment_refund_history
+payments 0..1─N receipts (payment_id nullable; несколько независимых групп)
+receipt_group (логический receipt_group_id) 1─N receipts
+receipt_group (логический receipt_group_id) 1─N receipt_group_history
+payments 0..1─N receipt_group_history (old_payment_id/new_payment_id)
 ```
 
 ## 11. Отложено на следующие этапы

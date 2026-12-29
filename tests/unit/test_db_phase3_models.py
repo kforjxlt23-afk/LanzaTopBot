@@ -50,7 +50,7 @@ def _table(name: str):
     return Base.metadata.tables[name]
 
 
-def test_phase_3_metadata_has_exactly_twenty_one_valid_tables() -> None:
+def test_phase_3_metadata_has_exactly_twenty_eight_valid_tables() -> None:
     assert set(Base.metadata.tables) == {
         "locations",
         "sources",
@@ -73,7 +73,15 @@ def test_phase_3_metadata_has_exactly_twenty_one_valid_tables() -> None:
         "calendar_entries",
         "motorcycle_reservations",
         "booking_status_history",
+        "request_finance_history",
+        "payments",
+        "payment_history",
+        "payment_refunds",
+        "payment_refund_history",
+        "receipts",
+        "receipt_group_history",
     }
+    assert len(Base.metadata.tables) == 28
     validate_metadata_identifiers(Base.metadata)
 
 

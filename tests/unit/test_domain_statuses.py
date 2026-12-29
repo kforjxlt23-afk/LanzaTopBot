@@ -7,12 +7,26 @@ from enum import StrEnum
 import pytest
 
 from app.domain.statuses import (
+    PAYMENT_HISTORY_EVENT_AMOUNT_CHANGED,
+    PAYMENT_HISTORY_EVENT_CONFIRMED,
+    PAYMENT_HISTORY_EVENT_CREATED,
+    PAYMENT_HISTORY_EVENT_TYPES,
+    PAYMENT_HISTORY_EVENT_VOIDED,
+    PAYMENT_REFUND_HISTORY_EVENT_CANCELLED,
+    PAYMENT_REFUND_HISTORY_EVENT_COMPLETED,
+    PAYMENT_REFUND_HISTORY_EVENT_CREATED,
+    PAYMENT_REFUND_HISTORY_EVENT_TYPES,
+    REQUEST_FINANCE_HISTORY_EVENT_CHANGED,
+    REQUEST_FINANCE_HISTORY_EVENT_INITIALIZED,
+    REQUEST_FINANCE_HISTORY_EVENT_TYPES,
+    ActorType,
     AdminRole,
     BikeSource,
     BookingStatus,
     CalendarEntryType,
     PaymentAggregateStatus,
     PaymentStatus,
+    RefundStatus,
     RequestDirection,
     RequestStatus,
     SourceCode,
@@ -44,6 +58,8 @@ from app.domain.statuses import (
             },
         ),
         (PaymentStatus, {"awaiting_verification", "confirmed", "voided"}),
+        (RefundStatus, {"pending", "completed", "cancelled"}),
+        (ActorType, {"client", "admin"}),
         (
             PaymentAggregateStatus,
             {"unpaid", "partially_paid", "paid", "overpaid"},
@@ -95,3 +111,34 @@ def test_payment_aggregate_statuses_are_view_values() -> None:
         "paid",
         "overpaid",
     }
+
+
+def test_financial_history_event_type_constants_match_d088() -> None:
+    assert REQUEST_FINANCE_HISTORY_EVENT_TYPES == {
+        "finance_conditions_initialized",
+        "finance_conditions_changed",
+    }
+    assert REQUEST_FINANCE_HISTORY_EVENT_INITIALIZED == (
+        "finance_conditions_initialized"
+    )
+    assert REQUEST_FINANCE_HISTORY_EVENT_CHANGED == "finance_conditions_changed"
+
+    assert PAYMENT_HISTORY_EVENT_TYPES == {
+        "payment_created",
+        "payment_amount_changed",
+        "payment_confirmed",
+        "payment_voided",
+    }
+    assert PAYMENT_HISTORY_EVENT_CREATED == "payment_created"
+    assert PAYMENT_HISTORY_EVENT_AMOUNT_CHANGED == "payment_amount_changed"
+    assert PAYMENT_HISTORY_EVENT_CONFIRMED == "payment_confirmed"
+    assert PAYMENT_HISTORY_EVENT_VOIDED == "payment_voided"
+
+    assert PAYMENT_REFUND_HISTORY_EVENT_TYPES == {
+        "refund_created",
+        "refund_completed",
+        "refund_cancelled",
+    }
+    assert PAYMENT_REFUND_HISTORY_EVENT_CREATED == "refund_created"
+    assert PAYMENT_REFUND_HISTORY_EVENT_COMPLETED == "refund_completed"
+    assert PAYMENT_REFUND_HISTORY_EVENT_CANCELLED == "refund_cancelled"

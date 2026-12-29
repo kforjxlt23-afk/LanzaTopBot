@@ -5,12 +5,20 @@ from __future__ import annotations
 import pytest
 
 from app.domain.errors import DomainError, InvalidStatusTransition
-from app.domain.statuses import RequestStatus
+from app.domain.statuses import PaymentStatus, RefundStatus, RequestStatus
 from app.domain.transitions import (
+    INITIAL_PAYMENT_STATUS,
+    INITIAL_REFUND_STATUS,
     INITIAL_REQUEST_STATUS,
+    PAYMENT_STATUS_TRANSITIONS,
+    REFUND_STATUS_TRANSITIONS,
     REQUEST_STATUS_TRANSITIONS,
     TERMINAL_REQUEST_STATUSES,
+    can_payment_transition,
+    can_refund_transition,
     can_transition,
+    ensure_payment_transition,
+    ensure_refund_transition,
     ensure_transition,
 )
 
@@ -89,5 +97,109 @@ def test_invalid_transition_error_is_domain_error() -> None:
     assert isinstance(error, DomainError)
     assert error.current == RequestStatus.CONFIRMED
     assert error.target == RequestStatus.NEW
-    assert "confirmed" in str(error)
-    assert "new" in str(error)
+    assert error.entity == "Request"
+    assert str(error) == (
+        "Request status transition is not allowed: confirmed -> new"
+    )
+
+
+APPROVED_PAYMENT_TRANSITIONS: dict[
+    PaymentStatus, frozenset[PaymentStatus]
+] = {
+    PaymentStatus.AWAITING_VERIFICATION: frozenset(
+        {PaymentStatus.CONFIRMED, PaymentStatus.VOIDED}
+    ),
+    PaymentStatus.CONFIRMED: frozenset(),
+    PaymentStatus.VOIDED: frozenset(),
+}
+
+APPROVED_REFUND_TRANSITIONS: dict[RefundStatus, frozenset[RefundStatus]] = {
+    RefundStatus.PENDING: frozenset(
+        {RefundStatus.COMPLETED, RefundStatus.CANCELLED}
+    ),
+    RefundStatus.COMPLETED: frozenset(),
+    RefundStatus.CANCELLED: frozenset(),
+}
+
+
+def test_payment_transition_table_matches_d088() -> None:
+    assert dict(PAYMENT_STATUS_TRANSITIONS) == APPROVED_PAYMENT_TRANSITIONS
+
+
+def test_refund_transition_table_matches_d088() -> None:
+    assert dict(REFUND_STATUS_TRANSITIONS) == APPROVED_REFUND_TRANSITIONS
+
+
+def test_initial_payment_and_refund_statuses() -> None:
+    assert INITIAL_PAYMENT_STATUS is PaymentStatus.AWAITING_VERIFICATION
+    assert INITIAL_REFUND_STATUS is RefundStatus.PENDING
+
+
+@pytest.mark.parametrize("current", list(PaymentStatus))
+@pytest.mark.parametrize("target", list(PaymentStatus))
+def test_every_payment_transition_pair(
+    current: PaymentStatus,
+    target: PaymentStatus,
+) -> None:
+    allowed = target in APPROVED_PAYMENT_TRANSITIONS[current]
+
+    assert can_payment_transition(current, target) is allowed
+    if allowed:
+        ensure_payment_transition(current, target)
+    else:
+        with pytest.raises(InvalidStatusTransition) as exc_info:
+            ensure_payment_transition(current, target)
+        assert exc_info.value.entity == "Payment"
+
+
+@pytest.mark.parametrize("current", list(RefundStatus))
+@pytest.mark.parametrize("target", list(RefundStatus))
+def test_every_refund_transition_pair(
+    current: RefundStatus,
+    target: RefundStatus,
+) -> None:
+    allowed = target in APPROVED_REFUND_TRANSITIONS[current]
+
+    assert can_refund_transition(current, target) is allowed
+    if allowed:
+        ensure_refund_transition(current, target)
+    else:
+        with pytest.raises(InvalidStatusTransition) as exc_info:
+            ensure_refund_transition(current, target)
+        assert exc_info.value.entity == "Refund"
+
+
+@pytest.mark.parametrize(
+    ("current", "target"),
+    [
+        (PaymentStatus.CONFIRMED, PaymentStatus.AWAITING_VERIFICATION),
+        (PaymentStatus.CONFIRMED, PaymentStatus.VOIDED),
+        (PaymentStatus.VOIDED, PaymentStatus.CONFIRMED),
+        (PaymentStatus.VOIDED, PaymentStatus.AWAITING_VERIFICATION),
+        (PaymentStatus.AWAITING_VERIFICATION, PaymentStatus.AWAITING_VERIFICATION),
+    ],
+)
+def test_invalid_payment_transitions_are_rejected(
+    current: PaymentStatus,
+    target: PaymentStatus,
+) -> None:
+    with pytest.raises(InvalidStatusTransition, match="Payment status transition"):
+        ensure_payment_transition(current, target)
+
+
+@pytest.mark.parametrize(
+    ("current", "target"),
+    [
+        (RefundStatus.COMPLETED, RefundStatus.PENDING),
+        (RefundStatus.COMPLETED, RefundStatus.CANCELLED),
+        (RefundStatus.CANCELLED, RefundStatus.PENDING),
+        (RefundStatus.CANCELLED, RefundStatus.COMPLETED),
+        (RefundStatus.PENDING, RefundStatus.PENDING),
+    ],
+)
+def test_invalid_refund_transitions_are_rejected(
+    current: RefundStatus,
+    target: RefundStatus,
+) -> None:
+    with pytest.raises(InvalidStatusTransition, match="Refund status transition"):
+        ensure_refund_transition(current, target)
