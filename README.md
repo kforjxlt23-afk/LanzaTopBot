@@ -1,24 +1,149 @@
-# Lanza Top
+# LanzaTopBot
 
-Серверная часть проекта Lanza Top: Telegram Mini App, административная веб-панель и Telegram-бот для эндуро-проката и мотосервиса.
+Backend-проект для **эндуро-проката и мотосервиса Lanza Top**: приём заявок, каталог мотоциклов, календарь и бронирования, платежи, возвраты и чеки. Основной источник бизнес-данных — PostgreSQL.
+
+Сейчас в проекте реализованы технический каркас FastAPI и схема базы данных D-087 (включая Phase 6), а также базовые доменные перечисления и seed справочников. Пользовательские интерфейсы и бизнес-сервисы ещё не реализованы; проект не завершён.
+
+## О проекте
+
+Lanza Top — прокат эндуро-мотоциклов и мотосервис. Система создаётся, чтобы:
+
+- принимать заявки на эндуро-катание и обращения в мотосервис;
+- показывать каталог из 6 моделей и 9 физических мотоциклов с актуальными тарифами и фотографиями;
+- собирать данные участников, уровень опыта и размеры экипировки;
+- вести общий календарь и учитывать занятость мотоциклов и время владельца;
+- передавать заявки администратору для проверки и подтверждения;
+- учитывать платежи, возвраты и версии чеков.
+
+Актуальный парк, тарифы, бизнес-правила и ограничения описаны в `PROJECT_CONTEXT.md` и `DECISIONS.md`; состав таблиц и ограничения БД — в `docs/data-model.md`.
+
+## Почему Telegram Mini App
+
+По решению владельца (D-085, P-015) основная клиентская площадка — **Telegram Mini App**, проектируемая mobile-first. Каталог, карточки моделей, фотографии и клиентские сценарии должны работать внутри Telegram. Telegram-бот остаётся точкой входа, каналом уведомлений и вспомогательным интерфейсом.
+
+Существующий сайт Lanza Top сохраняется и не переписывается. Административный функционал разделён по D-080: полный набор функций — в отдельной веб-панели, оперативные действия — в административном разделе Telegram-бота.
+
+Telegram открывает Mini App по публичному HTTPS URL. Для локальной разработки допускается временный HTTPS-туннель (предпочтительный кандидат — Cloudflare Tunnel Quick Tunnel, не обязательная зависимость), для постоянной эксплуатации потребуется стабильный HTTPS-адрес. Конкретный хостинг и возможность использования существующего домена сайта пока не согласованы; существующий сайт и хостинг не проверялись.
+
+**Сам Telegram Mini App, как и Telegram-бот с веб-панелью, пока не реализован.**
+
+## Архитектура и компоненты
+
+Целевая архитектура (утверждённые решения D-071–D-088):
+
+- **Клиентская площадка:** Telegram Mini App; Telegram-бот — точка входа, уведомления и вспомогательные сценарии; существующий сайт сохраняется отдельно.
+- **Администрирование:** веб-панель с полным функционалом (FastAPI + Jinja2/HTMX) и оперативный административный раздел в Telegram-боте. Оба интерфейса используют один доменный слой и одну PostgreSQL.
+- **Доменный слой:** общие бизнес-правила, расчёты, проверки доступности, статусы и платежи; интерфейсы не содержат собственных расчётов и SQL.
+- **Интеграции:** двусторонняя синхронизация с одним общим Google Calendar (PostgreSQL остаётся мастером данных); фоновый worker на APScheduler для синхронизации, напоминаний и очистки.
+- **Инфраструктура:** Docker Compose, переносимая конфигурация через окружение; PostgreSQL — отдельный сервис; постоянные данные — в volumes/внешних каталогах. На первом этапе размещение локальное с возможностью переноса без переписывания бизнес-логики.
+
+Фактическое состояние компонентов:
+
+| Компонент | Назначение | Состояние |
+|---|---|---|
+| FastAPI-приложение `src/app/` | HTTP-каркас и проверки работоспособности | Реализованы только `GET /health/live` и `GET /health/ready` |
+| PostgreSQL + Alembic | Схема бизнес-данных | Реализованы 28 таблиц, VIEW `request_payment_summary`, миграции `0001`–`0007` |
+| Доменный слой `src/app/domain/` | Общие правила | Реализованы базовые статусы, матрица переходов, работа с деньгами и ошибки; бизнес-сервисы отсутствуют |
+| Seed справочников и каталога | Начальное наполнение БД | Реализован `python -m app.db.seed` |
+| Telegram-бот | Клиентские сценарии, уведомления, оперативное администрирование | Не реализован |
+| Telegram Mini App | Основной клиентский интерфейс | Не реализован |
+| Административная веб-панель | Полный административный функционал | Не реализована |
+| API бизнес-операций | Заявки, брони, платежи, чеки | Не реализован |
+| Google Calendar, worker, уведомления | Интеграции и фоновая обработка | Не реализованы |
+| Файловое хранилище чеков | Физическое хранение файлов | Не реализовано; в БД только метаданные и логические ключи |
 
 ## Текущее состояние
 
-Реализован технический каркас (этап D086, фазы 1–2):
+### Этап разработки
 
-- пакет `src/app/`;
-- конфигурация из переменных окружения (`APP_*` и `DB_*`);
-- стандартное логирование в stdout;
-- FastAPI-приложение с `GET /health/live` и `GET /health/ready`;
-- точка входа `python -m app.main_api`;
-- PostgreSQL 16, SQLAlchemy 2 Async + asyncpg, Alembic;
-- миграция `0001` включает расширение `btree_gist`;
-- `Dockerfile` и `docker-compose.yml`: сервисы `db`, `migrate`, `app`, а также профиль `test` с `db-test` и `tests`;
-- unit-тесты и интеграционные тесты на изолированной тестовой PostgreSQL.
+- **D-087 Phase 6 (D-088) завершена в объёме схемы:** Этапы 1–2 (миграции, ORM, ограничения, тесты) и Этап 3 (актуализация документации) закоммичены и опубликованы.
+- **Коммит:** `38b9720` (`D087: implement Phase 6 financial core and receipts`). Изменения отправлены в GitHub; локальная ветка `main` синхронизирована с `origin/main`.
+- **Следующий этап — Phase 7:** schema parity, итоговая проверка unit/integration/race-тестов, приведение документации в соответствие с реализацией и приёмка. **Phase 7 ещё не начата.**
+- Ранее закоммичены: каркас D-086 (`6bfa8fc`) и фазы D-087 0–5 (`ce9b814`, `c9a76af`, `75a7ec6`, `c3512a1`, `24a8b17`, `df2f1e5`).
 
-В рамках D-087 выполнены и закоммичены: Фаза 0 (документация, `ce9b814`), Фаза 1 (конвенции схемы, enum'ы, матрица переходов, `c9a76af`), Фаза 2 (таблицы `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, миграция `0002` и идемпотентный seed `python -m app.db.seed`, коммит `75a7ec6`), Фаза 3 (таблицы `clients`, `admin_users`, миграция `0003`, коммит `c3512a1`), Фаза 4 (десять таблиц заявок, черновиков, участников, финансов и истории, миграция `0004` и нумерация `YYYY-NNNNNN`, коммит `24a8b17`) и Фаза 5 (таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, миграция `0005`, коммит `df2f1e5`). **Этапы 1 и 2 Phase 6 D-087 (D-088) реализованы и проверены, изменения не закоммичены:** 7 новых таблиц (`request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history`), VIEW `request_payment_summary`, миграции `0006`–`0007`. **Фактически сейчас:** **28 таблиц и 1 VIEW** (`request_payment_summary`), миграции `0001`–`0007`, head `0007`.
+### Backend
 
-Telegram-бот, worker, Mini App, административная панель и бизнес-логика ещё не выполнены. Фаза 7 (parity, документация, приёмка) не начата. Redis и Caddy в каркас не входят.
+- Пакет `src/app/`: конфигурация из переменных окружения `APP_*` и `DB_*`, логирование в stdout, FastAPI-приложение.
+- Endpoint'ы: `GET /health/live` (процесс жив) и `GET /health/ready` (проверка `SELECT 1` к PostgreSQL; при недоступной БД — `503`).
+- Точка входа: `python -m app.main_api` (`uvicorn app.main_api:app`).
+- API бизнес-операций, Telegram-бот, worker, Mini App и административная панель не реализованы.
+
+### База данных и Phase 6
+
+- **Миграции:** `0001`–`0007`, текущая версия Alembic (head) — **`0007`**.
+- **Состав:** **28 таблиц** в `Base.metadata.tables` и **1 VIEW** `request_payment_summary` (VIEW намеренно не входит в `Base.metadata.tables`).
+- **Phase 6 добавила 7 таблиц:** `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history` — и VIEW `request_payment_summary` (миграции `0006`–`0007`).
+- **Финансовая модель:** `requests.total_amount` nullable (`NULL` — стоимость не назначена, `0` — бесплатная заявка); `prepayment_amount` — условие предоплаты, а не лимит платежей; межтабличные правила обеспечиваются триггерами.
+- **Платежи:** статусы `awaiting_verification`, `confirmed`, `voided`; новый платёж только `awaiting_verification`; в фактическую оплату входит только `confirmed`; аннулирование только из `awaiting_verification` с причиной.
+- **Возвраты:** `pending`, `completed`, `cancelled`; сумма `pending + completed` по платежу не превышает подтверждённый платёж; конкурентная защита лимита — на уровне PostgreSQL.
+- **Чеки:** версионирование по `receipt_group_id` и `version_no`, одна текущая версия на группу (`uq_receipts_current_per_group`), атомарная замена текущей версии, хранение старых версий, привязка группы к платежу `NULL → payment_id` с проверкой согласованности и историей `receipt_group_history`. `upload_source` — `TEXT NOT NULL` без enum/CHECK; значения пока не утверждены.
+- **История и целостность:** таблицы `request_finance_history`, `payment_history`, `payment_refund_history`, `receipt_group_history` защищены от UPDATE/DELETE/TRUNCATE (append-only); финансовые записи и чеки защищены от удаления; миграции имеют downgrade guards.
+- **Сводный статус оплаты:** VIEW `request_payment_summary` раздельно агрегирует платежи и возвраты и вычисляет `net_paid_amount`, `available_refund_amount`, `remaining_amount`, `overpaid_amount`, `aggregate_status` по формулам D-088.
+- **Ограничения и триггеры:** CHECK/UNIQUE/FK, триггеры допустимых статусов и неизменяемости, deferred-проверки привязки чеков, advisory-lock по группе чеков, `FOR UPDATE` платежа при возвратах, EXCLUDE-ограничение резерваций мотоциклов (Фаза 5).
+- Подробное описание полей, ограничений и триггеров — в `docs/data-model.md`.
+
+**Важно про историю финансовых событий:** таблицы истории и защита append-only реализованы на уровне БД, но **автоматическая запись событий в `request_finance_history`, `payment_history` и `payment_refund_history` на уровне сервисного слоя пока не реализована** — SQL-триггеры не создают записи истории. Для `receipt_group_history` запись истории при привязке группы должен атомарно вставлять вызывающий код в той же транзакции; deferred-триггеры отклоняют привязку без согласованной записи. Запись событий во все четыре таблицы — обязательство будущего доменного/сервисного слоя.
+
+### Тесты
+
+- **335 unit-тестов** и **86 integration-тестов** пройдено.
+- Alembic проверен: `upgrade head` → `0007`, `alembic check` — новых операций нет, downgrade/re-upgrade `0006`/`0007`/`0005` и `head`.
+
+### Что пока не реализовано
+
+- Бизнес-сервисы и бизнес-процессы: расчёт стоимости (`pricing`), проверка доступности и автоподбор техники, сервисы заявок, бронирований, платежей, возвратов, календаря и финансовых условий.
+- Автоматическая запись событий финансовой истории в `request_finance_history`, `payment_history`, `payment_refund_history` (см. выше).
+- Telegram-бот (aiogram 3), Telegram Mini App, административная веб-панель, FSM, авторизация/сессии/проверка прав, административный аудит, уведомления.
+- API бизнес-операций и фоновый worker/APScheduler.
+- Интеграция с Google Calendar, таблицы синхронизации и обработка конфликтов.
+- Физическое файловое хранилище чеков, платёжные интеграции, отчёты и экспорт, автоматизация резервного копирования и восстановления по D-081.
+- Phase 7 (schema parity, итоговая документация, приёмка).
+
+Технические наблюдения Phase 6 (потенциальный deadlock триггеров условий предоплаты и описательный характер реестра `IMMUTABLE_COLUMNS`) не исправлялись и зафиксированы в `docs/data-model.md` и `TASKS.md`.
+
+## Технологии
+
+| Назначение | Технология | Состояние |
+|---|---|---|
+| Язык | Python 3.12 | Используется |
+| HTTP/backend | FastAPI + Uvicorn | Используется (сейчас только health-endpoint'ы) |
+| БД | PostgreSQL 16 + `btree_gist` | Используется в Docker Compose |
+| ORM и драйвер | SQLAlchemy 2 Async + asyncpg | Используется |
+| Миграции | Alembic | Используется |
+| Часовые пояса | `tzdata` | Используется |
+| Тестирование | pytest, pytest-asyncio, httpx | Используется |
+| Контейнеризация | Docker, Docker Compose | Используется |
+| Telegram-бот | aiogram 3 | Утверждено (P-001, D-071); компонент не реализован, зависимость ещё не подключена |
+| Веб-интерфейс | Jinja2 + HTMX | Утверждено (P-001, D-071); компонент не реализован, зависимости ещё не подключены |
+| Планировщик | APScheduler | Утверждено (P-001, D-071); компонент не реализован, зависимость ещё не подключена |
+
+В утверждённом стеке тестирования (P-013, D-082) также указан `coverage.py`; отчёт о покрытии в текущей конфигурации не настроен. Redis и Caddy в проект не входят.
+
+## Структура проекта
+
+```
+.
+├── src/app/
+│   ├── main_api.py              # точка входа FastAPI: uvicorn app.main_api:app
+│   ├── config.py, logging.py    # конфигурация APP_*/DB_* и логирование
+│   ├── api/                     # FastAPI-приложение и роуты /health/live, /health/ready
+│   ├── domain/                  # базовые statuses, transitions, money, errors (без бизнес-сервисов)
+│   └── db/
+│       ├── base.py, session.py, types.py, mixins.py, constraints.py, integrity.py
+│       ├── request_numbering.py # атомарная нумерация заявок YYYY-NNNNNN
+│       ├── models/              # ORM-модели 28 таблиц и read-only маппинг VIEW
+│       └── seed/                # идемпотентный seed справочников и каталога
+├── migrations/                  # Alembic: env.py, versions/0001–0007
+├── tests/
+│   ├── unit/                    # unit-тесты без БД
+│   └── integration/             # schema/seed/race-тесты на отдельной тестовой PostgreSQL
+├── docker/test-db/init/         # init-скрипт маркера тестовой БД
+├── docs/data-model.md           # модель данных D-087/D-088
+├── assets/                      # seed-изображения каталога, catalog_images.json, логотип
+├── Dockerfile, docker-compose.yml, .env.example, pyproject.toml, alembic.ini
+└── проектная документация: AGENTS.md, ARCHITECTURE.md, DECISIONS.md,
+    PROJECT_CONTEXT.md, TASKS.md, CHANGELOG_D087.md
+```
 
 ## Требования
 
@@ -53,7 +178,7 @@ python -m pip install -e ".[dev]"
 
 Ошибки конфигурации содержат имя неверной переменной и допустимые варианты, но не выводят переданное значение. `DB_PASSWORD` исключён из `repr`, логов и текстов ошибок. SQLAlchemy URL собирается через `URL.create`, поэтому спецсимволы пароля (включая `%`) экранируются корректно.
 
-`DB_*` обязательны для `python -m app.main_api`, команд Alembic и Compose-сервисов. Unit-тесты HTTP-слоя и `/health/live` не требуют базы данных.
+`DB_*` обязательны для `python -m app.main_api`, команд Alembic и Compose-сервисов. Unit-тесты HTTP-слоя и `/health/live` не требуют базы данных. Для тестового профиля Compose используются отдельные переменные `DB_TEST_NAME`, `DB_TEST_USER`, `DB_TEST_PASSWORD` (см. `.env.example` и раздел «Тестирование»).
 
 ## Запуск в Docker Compose
 
@@ -80,7 +205,7 @@ Invoke-RestMethod http://localhost:8000/health/live
 Invoke-RestMethod http://localhost:8000/health/ready
 ```
 
-Ожидаемый ответ обоих endpoints: `{"status":"ok"}`.
+Ожидаемый ответ обоих endpoint'ов: `{"status":"ok"}`.
 
 - `/health/live` — процесс жив, зависимости не проверяются.
 - `/health/ready` — выполняет `SELECT 1` к PostgreSQL; при недоступной БД возвращает `503` с `{"detail":"database unavailable"}`.
@@ -104,21 +229,23 @@ docker compose run --rm migrate alembic downgrade base
 docker compose run --rm migrate alembic revision -m "new migration"
 ```
 
-Первая миграция `migrations/versions/0001_enable_btree_gist.py` в `upgrade` включает расширение `btree_gist` через `CREATE EXTENSION IF NOT EXISTS`. `downgrade` намеренно **не удаляет** расширение: оно действует на весь кластер и могло существовать до миграции, поэтому откат оставляет `btree_gist` установленным, чтобы не затронуть объекты вне ответственности миграции и другие базы кластера. Удаление расширения при необходимости выполняется отдельным осознанным административным действием. `CREATE EXTENSION` требует привилегий: в Compose пользователь `DB_USER` — суперпользователь образа PostgreSQL. При будущем разделении ролей роль миграций должна оставаться привилегированной.
+Текущая история миграций:
 
-Миграция `migrations/versions/0002_locations_sources_catalog.py` (`revision = '0002'`, `down_revision = '0001'`) создаёт пять таблиц D-087 Фазы 2: `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units`, включая ограничения, FK `ON DELETE NO ACTION`, partial unique `uq_locations_is_default`/`uq_motorcycle_model_images_is_primary` и индексы `ix_motorcycle_model_images_model_id`/`ix_motorcycle_units_model_id`. `downgrade` удаляет эти таблицы и индексы в обратном порядке, не удаляя `btree_gist`.
+| Ревизия | Содержание |
+|---|---|
+| `0001` | Включает расширение `btree_gist` (`CREATE EXTENSION IF NOT EXISTS`); downgrade расширение не удаляет |
+| `0002` | Справочники и каталог: `locations`, `sources`, `motorcycle_models`, `motorcycle_model_images`, `motorcycle_units` |
+| `0003` | `clients`, `admin_users` |
+| `0004` | Таблицы заявок, черновиков, участников, деталей, техники, строк расчёта, финансов и `request_status_history`; нумерация `YYYY-NNNNNN` |
+| `0005` | `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`; EXCLUDE-ограничение резерваций |
+| `0006` | Финансовая основа Phase 6: перенос `total_amount` в `requests`, `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, ограничения и триггеры |
+| `0007` | `receipts`, `receipt_group_history`, версионирование и привязка чеков, VIEW `request_payment_summary` |
 
-Миграция `migrations/versions/0003_clients_admin_users.py` (`revision = '0003'`, `down_revision = '0002'`) создаёт таблицы `clients` и `admin_users` с ограничениями `pk_clients`, `uq_clients_telegram_id`, `uq_clients_phone_normalized`, `pk_admin_users`, `uq_admin_users_telegram_id`, `uq_admin_users_login`, `ck_admin_users_role`. Начальные записи и администратор по умолчанию не создаются. `downgrade` удаляет `admin_users` и `clients`, не затрагивая таблицы Фазы 2 и `btree_gist`.
-
-Миграция `migrations/versions/0004_requests.py` (`revision = '0004'`, `down_revision = '0003'`) создаёт десять таблиц заявок, черновиков, участников, финансов и истории с PK/UNIQUE/CHECK/FK `ON DELETE NO ACTION`, индексами, append-only триггером `request_status_history` и триггерами ограничения участников 1–10 для эндуро. `downgrade` удаляет объекты Фазы 4 в обратном порядке, сохраняя таблицы Фаз 2–3 и `btree_gist`.
-
-Миграция `migrations/versions/0005_bookings_calendar_reservations.py` (`revision = '0005'`, `down_revision = '0004'`) создаёт таблицы `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`, CHECK-матрицы привязок и периода `[)`, EXCLUDE `ex_motorcycle_reservations_unit_period` (`WHERE released_at IS NULL`), семь дополнительных индексов, append-only функцию `prevent_booking_status_history_mutation()` и триггер `trg_booking_status_history_append_only`. `downgrade` удаляет триггер, функцию, индексы и таблицы в обратном порядке, сохраняя данные Фаз 2–4 и `btree_gist`.
-
-Миграция `migrations/versions/0006_financial_core.py` (`revision = '0006'`, `down_revision = '0005'`) реализует финансовую основу Phase 6: перенос `total_amount` из `request_finance` в `requests` (nullable), таблицы `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, ограничения, триггеры и индексы; `downgrade` при наличии `NULL` в `requests.total_amount` отказывается от выполнения, не преобразуя `NULL` в `0`. Миграция `migrations/versions/0007_receipts_and_payment_summary.py` (`revision = '0007'`, `down_revision = '0006'`) создаёт `receipts`, `receipt_group_history`, версионирование чеков, историю привязки и VIEW `request_payment_summary`. Миграции `0001`–`0005` не изменялись; сейчас head — `0007` (изменения Этапов 1–2 Phase 6 не закоммичены).
+Миграции `0001`–`0005` в Phase 6 не изменялись. Head — `0007`. `CREATE EXTENSION` требует привилегий: в Compose пользователь `DB_USER` — суперпользователь образа PostgreSQL; при будущем разделении ролей роль миграций должна оставаться привилегированной.
 
 ## Seed справочников и каталога
 
-Seed D-087 Фазы 2 запускается только из корня проекта на Windows; `.env` автоматически не загружается, поэтому `DB_*` нужно задать в окружении:
+Seed D-087 Фазы 2 запускается из корня проекта (подтверждённый сценарий — Windows/PowerShell); `.env` автоматически не загружается, поэтому `DB_*` нужно задать в окружении:
 
 ```powershell
 $env:DB_HOST = "localhost"
@@ -129,7 +256,7 @@ $env:DB_PASSWORD = "..."
 .\.venv\Scripts\python.exe -m app.db.seed
 ```
 
-Команда выполняется в одной транзакции: создаёт отсутствующие записи (1 локацию `novo_mineevo`, 8 источников, 6 моделей, 6 главных изображений с логическими `storage_key`, 9 экземпляров), пропускает совпадающие и никогда не перезаписывает существующие. При расхождении значимых полей или конфликте unique constraints выводится `Seed failed: ...`, возвращается ненулевой код, все изменения откатываются. Перед вставкой изображений проверяются файлы, SHA-256 по `assets/catalog_images.json` и фактические размеры WebP; SHA-256 в БД не сохраняется. Запуск seed внутри Docker в рамках Фазы 2 не поддерживается.
+Команда выполняется в одной транзакции: создаёт отсутствующие записи (1 локацию `novo_mineevo`, 8 источников, 6 моделей, 6 главных изображений с логическими `storage_key`, 9 физических экземпляров), пропускает совпадающие и никогда не перезаписывает существующие. При расхождении значимых полей или конфликте unique constraints выводится `Seed failed: ...`, возвращается ненулевой код, все изменения откатываются. Перед вставкой изображений проверяются файлы, SHA-256 по `assets/catalog_images.json` и фактические размеры WebP; SHA-256 в БД не сохраняется. Запуск seed внутри Docker в рамках Фазы 2 не поддерживается.
 
 ## Локальный запуск без Docker
 
@@ -144,12 +271,12 @@ $env:DB_PASSWORD = "..."
 python -m app.main_api
 ```
 
-## Тесты
+## Тестирование
 
 Unit-тесты не требуют базы данных; интеграционные тесты без `TEST_DATABASE_URL` пропускаются с явным сообщением.
 
 ```powershell
-python -m pytest
+python -m pytest tests/unit -q
 ```
 
 Запуск интеграционных тестов с Windows-хоста через тестовую БД Compose (порт `127.0.0.1:5433`):
@@ -174,3 +301,16 @@ docker compose --profile test run --rm tests
 - Каждый прогон создаёт собственную базу `lanzatop_test_<hex>` через `CREATE DATABASE` в режиме autocommit и в конце удаляет только это сгенерированное имя (`DROP DATABASE ... WITH (FORCE)`). Существующие базы и схемы не изменяются, `DROP SCHEMA` не используется.
 - Alembic получает URL тестовой базы через `config.attributes` (без интерполяции ConfigParser); при миграциях переменные `DB_*` удаляются из окружения, чтобы исключить обращение к основной базе приложения.
 - Пароль в `DB_TEST_PASSWORD` должен быть URL-безопасным, так как он подставляется в `TEST_DATABASE_URL`.
+
+Текущие результаты: **335 unit passed**, **86 integration passed**.
+
+## Документация
+
+- `PROJECT_CONTEXT.md` — требования, бизнес-контекст, парк и тарифы.
+- `DECISIONS.md` — реестр утверждённых решений и их статусов (включая D-085, D-086, D-087, D-088).
+- `ARCHITECTURE.md` — архитектура системы и границы компонентов.
+- `docs/data-model.md` — фактическая модель данных D-087/D-088, ограничения, триггеры, VIEW.
+- `TASKS.md` — этапы, выполненное, открытые вопросы и следующие шаги.
+- `AGENTS.md` — правила работы над проектом.
+- `CHANGELOG_D087.md` — история изменений D-087.
+- `assets/catalog_images.json` — соответствие моделей и seed-изображений каталога.
