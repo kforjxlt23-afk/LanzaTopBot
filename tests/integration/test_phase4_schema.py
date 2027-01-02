@@ -316,6 +316,7 @@ def test_phase_4_tables_columns_and_defaults(
     assert set(by_table["request_number_sequences"]) == {"year", "last_value"}
     assert by_table["request_number_sequences"]["year"][2] == "smallint"
     assert by_table["request_number_sequences"]["year"][3] == "NO"
+    assert by_table["request_number_sequences"]["year"][4] is None
     assert by_table["request_number_sequences"]["last_value"][2] == "integer"
     assert by_table["request_number_sequences"]["last_value"][3] == "NO"
     assert "1" in by_table["request_number_sequences"]["last_value"][4]

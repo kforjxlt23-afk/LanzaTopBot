@@ -6,11 +6,14 @@ from app.db.constraints import ensure_identifier, exclude_name
 from app.db.integrity import (
     APPEND_ONLY_TABLES,
     BIKE_SOURCE_RULE,
+    CONDITIONALLY_MUTABLE_COLUMNS,
     IMMUTABLE_COLUMNS,
+    INTERNAL_TRIGGER_COLUMNS,
     PARTICIPANT_LIMIT,
     PARTIAL_UNIQUE_RULES,
     PROTECTED_FROM_DELETE_TABLES,
     RESERVATION_EXCLUSION,
+    ROW_FROZEN_AFTER_STATUS,
 )
 
 
@@ -31,15 +34,13 @@ def test_immutable_columns_match_documentation() -> None:
         "request_finance": ("request_id",),
         "payments": (
             "request_id",
+            "kind",
+            "method",
+            "comment",
             "created_by_type",
             "created_by_client_id",
             "created_by_admin_id",
             "created_at",
-            "confirmed_by_admin_id",
-            "confirmed_at",
-            "voided_by_admin_id",
-            "voided_at",
-            "void_reason",
         ),
         "payment_refunds": (
             "payment_id",
@@ -49,12 +50,173 @@ def test_immutable_columns_match_documentation() -> None:
             "created_at",
         ),
         "receipts": (
-            "storage_key",
-            "version_no",
-            "receipt_group_id",
             "request_id",
+            "receipt_group_id",
+            "version_no",
+            "storage_key",
+            "original_filename",
+            "mime_type",
+            "size_bytes",
+            "upload_source",
+            "uploaded_by_type",
+            "uploaded_by_client_id",
+            "uploaded_by_admin_id",
+            "uploaded_at",
         ),
     }
+
+
+def test_conditionally_mutable_columns_match_documentation() -> None:
+    assert CONDITIONALLY_MUTABLE_COLUMNS == {
+        "payments": (
+            "amount",
+            "status",
+            "confirmed_by_admin_id",
+            "confirmed_at",
+            "voided_by_admin_id",
+            "voided_at",
+            "void_reason",
+        ),
+        "payment_refunds": (
+            "status",
+            "completed_by_admin_id",
+            "completed_at",
+            "cancelled_by_admin_id",
+            "cancelled_at",
+            "cancel_reason",
+        ),
+        "receipts": ("payment_id",),
+    }
+
+
+def test_internal_trigger_columns_match_documentation() -> None:
+    assert INTERNAL_TRIGGER_COLUMNS == {
+        "receipts": ("is_current", "replaced_at"),
+    }
+
+
+def test_row_frozen_after_status_matches_documentation() -> None:
+    assert ROW_FROZEN_AFTER_STATUS == {
+        "payments": ("confirmed", "voided"),
+        "payment_refunds": ("completed", "cancelled"),
+    }
+
+
+def test_registry_column_categories_are_disjoint() -> None:
+    tables = (
+        set(IMMUTABLE_COLUMNS)
+        | set(CONDITIONALLY_MUTABLE_COLUMNS)
+        | set(INTERNAL_TRIGGER_COLUMNS)
+    )
+    for table in tables:
+        immutable = set(IMMUTABLE_COLUMNS.get(table, ()))
+        conditional = set(CONDITIONALLY_MUTABLE_COLUMNS.get(table, ()))
+        internal = set(INTERNAL_TRIGGER_COLUMNS.get(table, ()))
+
+        assert immutable.isdisjoint(conditional)
+        assert immutable.isdisjoint(internal)
+        assert conditional.isdisjoint(internal)
+
+        for columns in (
+            IMMUTABLE_COLUMNS.get(table, ()),
+            CONDITIONALLY_MUTABLE_COLUMNS.get(table, ()),
+            INTERNAL_TRIGGER_COLUMNS.get(table, ()),
+        ):
+            assert len(columns) == len(set(columns))
+
+
+def test_registry_excludes_surrogate_id() -> None:
+    for registry in (
+        IMMUTABLE_COLUMNS,
+        CONDITIONALLY_MUTABLE_COLUMNS,
+        INTERNAL_TRIGGER_COLUMNS,
+    ):
+        for columns in registry.values():
+            assert "id" not in columns
+
+    assert "request_id" in IMMUTABLE_COLUMNS["request_finance"]
+
+
+def test_registry_tables_and_columns_are_known() -> None:
+    assert set(IMMUTABLE_COLUMNS) == {
+        "requests",
+        "request_finance",
+        "payments",
+        "payment_refunds",
+        "receipts",
+    }
+    assert set(CONDITIONALLY_MUTABLE_COLUMNS) == {
+        "payments",
+        "payment_refunds",
+        "receipts",
+    }
+    assert set(INTERNAL_TRIGGER_COLUMNS) == {"receipts"}
+    assert set(ROW_FROZEN_AFTER_STATUS) == {"payments", "payment_refunds"}
+
+    expected_columns_by_table = {
+        "requests": {"public_no"},
+        "request_finance": {"request_id"},
+        "payments": {
+            "request_id",
+            "kind",
+            "method",
+            "comment",
+            "created_by_type",
+            "created_by_client_id",
+            "created_by_admin_id",
+            "created_at",
+            "amount",
+            "status",
+            "confirmed_by_admin_id",
+            "confirmed_at",
+            "voided_by_admin_id",
+            "voided_at",
+            "void_reason",
+        },
+        "payment_refunds": {
+            "payment_id",
+            "amount",
+            "reason",
+            "created_by_admin_id",
+            "created_at",
+            "status",
+            "completed_by_admin_id",
+            "completed_at",
+            "cancelled_by_admin_id",
+            "cancelled_at",
+            "cancel_reason",
+        },
+        "receipts": {
+            "request_id",
+            "receipt_group_id",
+            "version_no",
+            "storage_key",
+            "original_filename",
+            "mime_type",
+            "size_bytes",
+            "upload_source",
+            "uploaded_by_type",
+            "uploaded_by_client_id",
+            "uploaded_by_admin_id",
+            "uploaded_at",
+            "payment_id",
+            "is_current",
+            "replaced_at",
+        },
+    }
+
+    for registry in (
+        IMMUTABLE_COLUMNS,
+        CONDITIONALLY_MUTABLE_COLUMNS,
+        INTERNAL_TRIGGER_COLUMNS,
+    ):
+        for table, columns in registry.items():
+            assert table in expected_columns_by_table
+            assert set(columns) <= expected_columns_by_table[table]
+            assert len(columns) == len(set(columns))
+
+    for statuses in ROW_FROZEN_AFTER_STATUS.values():
+        assert len(statuses) == len(set(statuses))
 
 
 def test_financial_records_are_protected_from_delete() -> None:

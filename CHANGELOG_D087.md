@@ -1,5 +1,36 @@
 # CHANGELOG D-087
 
+## 2027-01-02 — D-087 Phase 7, Stage 7: финальная runtime-проверка
+
+Выполнена финальная runtime-проверка Phase 7 на изолированной тестовой PostgreSQL; рабочая БД `lanzatop` не использовалась. **Изменения Stage 1–5 по-прежнему не закоммичены**; окончательная приёмка и коммит — по решению владельца.
+
+- Безопасность окружения: `db-test` (`127.0.0.1:5433`), БД `lanzatop_test` с маркером `lanzatop.environment = 'test'`; интеграционные фикстуры создают только временные БД `lanzatop_test_<hex>` и удаляют их. После прогона временные БД отсутствуют.
+- Unit-тесты: `.\.venv\Scripts\python.exe -m pytest tests\unit -q` — **342 passed**, failed 0, skipped 0, exit code 0.
+- Integration-тесты: `.\.venv\Scripts\python.exe -m pytest tests\integration -q` с `TEST_DATABASE_URL` на `lanzatop_test` — **136 passed**, failed 0, skipped 0, exit code 0; включая все 50 тестов Phase 7 (`0008`–`0011`, TRUNCATE guard, межтабличные инварианты, write-skew, финансовые и резервационные race-сценарии).
+- Runtime schema parity: upgrade с пустой БД до head `0011`, `alembic check` без расхождений, 28 таблиц в metadata, VIEW `request_payment_summary` вне `Base.metadata`; отсутствие default/sequence у `request_number_sequences.year` подтверждено.
+- Итоговый вердикт: **READY FOR FINAL ACCEPTANCE**.
+- В Stage 7 изменены только `TASKS.md` и `CHANGELOG_D087.md`; остальные файлы и исторические записи не изменялись.
+
+## 2027-01-01 — D-087 Phase 7, Stage 1–6: синхронизация документации после технических исправлений
+
+Выполнены Stage 1–6 Phase 7 D-087. **Phase 6 (D-088) реализована и закоммичена `38b9720`**; HEAD на начало Stage 6 — `7eb0d98`. **Phase 7 не завершена:** Stage 1–5 реализованы и проверены, но их изменения находятся в рабочем дереве и **не закоммичены**; Stage 6 — только синхронизация документации; впереди Stage 7 — финальная приёмка. Бизнес-правила D-088 не изменялись; D-089 остаётся утверждённым документально и нереализованным.
+
+### Stage 1–5 (технические изменения; не закоммичены)
+
+- **Stage 1 — baseline audit:** зафиксировано расхождение документации с фактической реализацией (head `0007` против последующих миграций), описаны технические наблюдения Phase 6 и план исправлений.
+- **Stage 2 — runtime schema parity и миграция `0008`:** `0008` удаляет server default и sequence у `request_number_sequences.year`; год передаёт приложение.
+- **Stage 3 — миграции `0009` и `0010`:** `0009` добавляет TRUNCATE-защиту `request_status_history` и `booking_status_history` (`prevent_status_history_truncate()`, SQLSTATE `check_violation`); `0010` добавляет preflight-проверку существующих данных и межтабличные триггеры для `calendar_entries`/`bookings` и `manual_block`-резервирований.
+- **Stage 4 — миграция `0011` и race-condition tests:** `0011` сериализует межтабличные проверки advisory-lock'ами (namespace `1337011` для booking, `1337012` для calendar entry) с фиксированным порядком захвата, повторной проверкой после блокировки и защитой от write skew в `READ COMMITTED`; downgrade восстанавливает тела функций `0010`.
+- **Stage 5 — описательный integrity registry:** в `src/app/db/integrity.py` реестр разделён на `IMMUTABLE_COLUMNS`, `CONDITIONALLY_MUTABLE_COLUMNS`, `INTERNAL_TRIGGER_COLUMNS` и `ROW_FROZEN_AFTER_STATUS`; синтетический PK `id` исключён из колонковых реестров соглашением, `request_finance.request_id` сохранён. SQL-функции, триггеры и миграции в рамках C-01 не изменялись; реестр остаётся описательным, окончательная защита — PostgreSQL-триггеры. Deadlock условий предоплаты (`enforce_request_finance_conditions` и `enforce_requests_total_amount_conditions`) оставлен известным принятым ограничением (B-01): на уровне БД не исправляется, будущий service layer должен обеспечивать единый lock order и bounded retry всей транзакции при `40P01`/`40001`.
+- **Исторические результаты тестов (отдельные прогоны этапов, не единый итог, не суммировать):** Stage 1 — **432 passed**; Stage 2 — **425 passed**; Stage 3 — **444 passed**; Stage 4 — **472 passed**; Stage 5 — **342 unit passed**.
+
+### Stage 6 — синхронизация документации
+
+- Актуализированы восемь документов: `README.md`, `docs/data-model.md`, `DECISIONS.md`, `TASKS.md`, `AGENTS.md`, `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `CHANGELOG_D087.md`. Общий статус: **28 таблиц и 1 VIEW** (`request_payment_summary`), миграции `0001`–`0011`, head `0011`; Phase 6 закоммичена `38b9720`, изменения Stage 1–5 не закоммичены, Phase 7 не завершена.
+- Отражены миграции `0008`–`0011`, TRUNCATE-защита, межтабличные инварианты и защита от write skew, исправление реестра `integrity.py`, ограничение по deadlock (B-01), отсутствие изменений бизнес-правил D-088 и сохранение D-089 нереализованным.
+- Код, ORM, SQL, миграции `0001`–`0011`, тесты, Docker, зависимости и `.env` в Stage 6 не изменялись; тесты, Alembic и БД в Stage 6 не запускались.
+- Старые записи этого файла сохранены без изменений; коммит и push в Stage 6 не выполнялись.
+
 ## 2026-12-29 — D-089: документальное закрепление публичного календаря доступности техники
 
 Зафиксировано утверждённое заказчиком и владельцем проекта решение D-089 «Публичный календарь доступности техники и клиентский сценарий бронирования». Изменения только документационные; **реализация D-089 не начиналась**, публикация календаря, единая система доступности, календарь в Telegram Mini App и административный календарь не реализованы. D-088 и ранее утверждённые решения не пересматривались; D-087 Phase 6 и Фаза 7 не затрагивались. Коммит и push не выполнялись.

@@ -2,7 +2,7 @@
 
 Backend-проект для **эндуро-проката и мотосервиса Lanza Top**: приём заявок, каталог мотоциклов, календарь и бронирования, платежи, возвраты и чеки. Основной источник бизнес-данных — PostgreSQL.
 
-Сейчас в проекте реализованы технический каркас FastAPI и схема базы данных D-087 (включая Phase 6), а также базовые доменные перечисления и seed справочников. Пользовательские интерфейсы и бизнес-сервисы ещё не реализованы; проект не завершён.
+Сейчас в проекте реализованы технический каркас FastAPI и схема базы данных D-087 (включая Phase 6 и завершённую Phase 7 Stage 1–7), а также базовые доменные перечисления и seed справочников. Пользовательские интерфейсы и бизнес-сервисы ещё не реализованы; проект не завершён.
 
 ## О проекте
 
@@ -55,7 +55,7 @@ Telegram открывает Mini App по публичному HTTPS URL. Для
 | Компонент | Назначение | Состояние |
 |---|---|---|
 | FastAPI-приложение `src/app/` | HTTP-каркас и проверки работоспособности | Реализованы только `GET /health/live` и `GET /health/ready` |
-| PostgreSQL + Alembic | Схема бизнес-данных | Реализованы 28 таблиц, VIEW `request_payment_summary`, миграции `0001`–`0007` |
+| PostgreSQL + Alembic | Схема бизнес-данных | Реализованы 28 таблиц, VIEW `request_payment_summary`, миграции `0001`–`0011` (head `0011`) |
 | Доменный слой `src/app/domain/` | Общие правила | Реализованы базовые статусы, матрица переходов, работа с деньгами и ошибки; бизнес-сервисы отсутствуют |
 | Seed справочников и каталога | Начальное наполнение БД | Реализован `python -m app.db.seed` |
 | Telegram-бот | Клиентские сценарии, уведомления, оперативное администрирование | Не реализован |
@@ -70,9 +70,9 @@ Telegram открывает Mini App по публичному HTTPS URL. Для
 
 ### Этап разработки
 
-- **D-087 Phase 6 (D-088) завершена в объёме схемы:** Этапы 1–2 (миграции, ORM, ограничения, тесты) и Этап 3 (актуализация документации) закоммичены и опубликованы.
-- **Коммит:** `38b9720` (`D087: implement Phase 6 financial core and receipts`). Изменения отправлены в GitHub; локальная ветка `main` синхронизирована с `origin/main`.
-- **Следующий этап — Phase 7:** schema parity, итоговая проверка unit/integration/race-тестов, приведение документации в соответствие с реализацией и приёмка. **Phase 7 ещё не начата.**
+- **D-087 Phase 6 (D-088) реализована и закоммичена:** коммит `38b9720` (`D087: implement Phase 6 financial core and receipts`). Изменения отправлены в GitHub; локальная ветка `main` синхронизирована с `origin/main`.
+- **Phase 7 завершена (Stage 1–7), итоговая приёмка пройдена:** Stage 1–4 (baseline audit, runtime schema parity, технические миграции `0008`–`0011`, race-condition tests), Stage 5 (исправление описательного реестра `integrity.py`), Stage 6 (синхронизация документации) и Stage 7 (итоговая runtime-проверка и приёмка) завершены. Изменения Phase 7 пока **не закоммичены**. Итог Stage 7: Alembic head `0011`, 28 таблиц в `Base.metadata`, 1 VIEW `request_payment_summary` вне `Base.metadata`, `alembic check` без расхождений; unit — **342 passed**, integration — **136 passed**, всего — **478 passed** (включая все 50 тестов Phase 7 в integration run).
+- **HEAD на момент начала Stage 6:** `7eb0d98` (`D089: document public booking availability calendar`).
 - Ранее закоммичены: каркас D-086 (`6bfa8fc`) и фазы D-087 0–5 (`ce9b814`, `c9a76af`, `75a7ec6`, `c3512a1`, `24a8b17`, `df2f1e5`).
 
 ### Backend
@@ -84,7 +84,7 @@ Telegram открывает Mini App по публичному HTTPS URL. Для
 
 ### База данных и Phase 6
 
-- **Миграции:** `0001`–`0007`, текущая версия Alembic (head) — **`0007`**.
+- **Миграции:** `0001`–`0011`, текущая версия Alembic (head) — **`0011`**.
 - **Состав:** **28 таблиц** в `Base.metadata.tables` и **1 VIEW** `request_payment_summary` (VIEW намеренно не входит в `Base.metadata.tables`).
 - **Phase 6 добавила 7 таблиц:** `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, `receipts`, `receipt_group_history` — и VIEW `request_payment_summary` (миграции `0006`–`0007`).
 - **Финансовая модель:** `requests.total_amount` nullable (`NULL` — стоимость не назначена, `0` — бесплатная заявка); `prepayment_amount` — условие предоплаты, а не лимит платежей; межтабличные правила обеспечиваются триггерами.
@@ -94,14 +94,16 @@ Telegram открывает Mini App по публичному HTTPS URL. Для
 - **История и целостность:** таблицы `request_finance_history`, `payment_history`, `payment_refund_history`, `receipt_group_history` защищены от UPDATE/DELETE/TRUNCATE (append-only); финансовые записи и чеки защищены от удаления; миграции имеют downgrade guards.
 - **Сводный статус оплаты:** VIEW `request_payment_summary` раздельно агрегирует платежи и возвраты и вычисляет `net_paid_amount`, `available_refund_amount`, `remaining_amount`, `overpaid_amount`, `aggregate_status` по формулам D-088.
 - **Ограничения и триггеры:** CHECK/UNIQUE/FK, триггеры допустимых статусов и неизменяемости, deferred-проверки привязки чеков, advisory-lock по группе чеков, `FOR UPDATE` платежа при возвратах, EXCLUDE-ограничение резерваций мотоциклов (Фаза 5).
+- **Технические миграции Phase 7 Stage 1–4:** `0008` — удаление server default и sequence у `request_number_sequences.year` (год задаёт приложение); `0009` — TRUNCATE-защита `request_status_history` и `booking_status_history`; `0010` — межтабличные инварианты календаря, броней и ручных резервирований с preflight-проверкой; `0011` — advisory-lock сериализация проверок и защита от write skew в `READ COMMITTED`.
 - Подробное описание полей, ограничений и триггеров — в `docs/data-model.md`.
 
 **Важно про историю финансовых событий:** таблицы истории и защита append-only реализованы на уровне БД, но **автоматическая запись событий в `request_finance_history`, `payment_history` и `payment_refund_history` на уровне сервисного слоя пока не реализована** — SQL-триггеры не создают записи истории. Для `receipt_group_history` запись истории при привязке группы должен атомарно вставлять вызывающий код в той же транзакции; deferred-триггеры отклоняют привязку без согласованной записи. Запись событий во все четыре таблицы — обязательство будущего доменного/сервисного слоя.
 
 ### Тесты
 
-- **335 unit-тестов** и **86 integration-тестов** пройдено.
-- Alembic проверен: `upgrade head` → `0007`, `alembic check` — новых операций нет, downgrade/re-upgrade `0006`/`0007`/`0005` и `head`.
+- **Итоговый прогон Stage 7 (2027-01-02):** unit — **342 passed**; integration — **136 passed**, включая все 50 тестов Phase 7; всего — **478 passed**, failed 0, skipped 0. Подтверждены upgrade до `0011`, `alembic check` без расхождений, 28 таблиц в `Base.metadata` и 1 VIEW `request_payment_summary` вне `Base.metadata`.
+- **Исторические результаты отдельных этапов (не единый итоговый прогон, не суммировать):** Stage 1 (baseline audit) — **432 passed**; Stage 2 (runtime schema parity, `0008`) — **425 passed**; Stage 3 (`0009`, `0010`) — **444 passed**; Stage 4 (`0011`, race-condition tests) — **472 passed**; Stage 5 (реестр `integrity.py`) — **342 unit passed**. В Stage 6 тесты не запускались.
+- Для Phase 6 ранее были подтверждены 335 unit и 86 integration, а также Alembic upgrade/check/downgrade/re-upgrade до `0007`. Текущий head — `0011`; исторические проверки миграций этапов Stage 1–5 приведены в `TASKS.md`.
 
 ### Что пока не реализовано
 
@@ -112,9 +114,8 @@ Telegram открывает Mini App по публичному HTTPS URL. Для
 - API бизнес-операций и фоновый worker/APScheduler.
 - Интеграция с Google Calendar, таблицы синхронизации и обработка конфликтов.
 - Физическое файловое хранилище чеков, платёжные интеграции, отчёты и экспорт, автоматизация резервного копирования и восстановления по D-081.
-- Phase 7 (schema parity, итоговая документация, приёмка).
 
-Технические наблюдения Phase 6 (потенциальный deadlock триггеров условий предоплаты и описательный характер реестра `IMMUTABLE_COLUMNS`) не исправлялись и зафиксированы в `docs/data-model.md` и `TASKS.md`.
+Технические наблюдения: prepayment deadlock между `enforce_request_finance_conditions` и `enforce_requests_total_amount_conditions` остаётся известным принятым ограничением (Stage 5, B-01); на уровне БД он не исправлялся. Будущий service layer должен обеспечивать единый порядок блокировок и bounded retry всей транзакции при `40P01`/`40001`; см. `docs/data-model.md` и `TASKS.md`. Описательный реестр `IMMUTABLE_COLUMNS` исправлен в Stage 5 (C-01): он разделён на `IMMUTABLE_COLUMNS`, `CONDITIONALLY_MUTABLE_COLUMNS`, `INTERNAL_TRIGGER_COLUMNS` и `ROW_FROZEN_AFTER_STATUS`; сам реестр остаётся описательным, фактическая защита обеспечивается SQL-триггерами.
 
 ## Технологии
 
@@ -148,7 +149,7 @@ Telegram открывает Mini App по публичному HTTPS URL. Для
 │       ├── request_numbering.py # атомарная нумерация заявок YYYY-NNNNNN
 │       ├── models/              # ORM-модели 28 таблиц и read-only маппинг VIEW
 │       └── seed/                # идемпотентный seed справочников и каталога
-├── migrations/                  # Alembic: env.py, versions/0001–0007
+├── migrations/                  # Alembic: env.py, versions/0001–0011
 ├── tests/
 │   ├── unit/                    # unit-тесты без БД
 │   └── integration/             # schema/seed/race-тесты на отдельной тестовой PostgreSQL
@@ -255,8 +256,12 @@ docker compose run --rm migrate alembic revision -m "new migration"
 | `0005` | `bookings`, `calendar_entries`, `motorcycle_reservations`, `booking_status_history`; EXCLUDE-ограничение резерваций |
 | `0006` | Финансовая основа Phase 6: перенос `total_amount` в `requests`, `request_finance_history`, `payments`, `payment_history`, `payment_refunds`, `payment_refund_history`, ограничения и триггеры |
 | `0007` | `receipts`, `receipt_group_history`, версионирование и привязка чеков, VIEW `request_payment_summary` |
+| `0008` | Удаление server default и sequence у `request_number_sequences.year`; год задаётся приложением |
+| `0009` | TRUNCATE-защита `request_status_history` и `booking_status_history` |
+| `0010` | Межтабличные инварианты календаря, броней и ручных резервирований; preflight-проверка существующих несоответствий |
+| `0011` | Advisory-lock сериализация межтабличных проверок и защита от write skew |
 
-Миграции `0001`–`0005` в Phase 6 не изменялись. Head — `0007`. `CREATE EXTENSION` требует привилегий: в Compose пользователь `DB_USER` — суперпользователь образа PostgreSQL; при будущем разделении ролей роль миграций должна оставаться привилегированной.
+Миграции `0001`–`0005` в Phase 6 не изменялись. Миграции `0008`–`0011` добавлены отдельными ревизиями Phase 7 Stage 2–4; head — `0011`. `CREATE EXTENSION` требует привилегий: в Compose пользователь `DB_USER` — суперпользователь образа PostgreSQL; при будущем разделении ролей роль миграций должна оставаться привилегированной.
 
 ## Seed справочников и каталога
 
@@ -317,7 +322,9 @@ docker compose --profile test run --rm tests
 - Alembic получает URL тестовой базы через `config.attributes` (без интерполяции ConfigParser); при миграциях переменные `DB_*` удаляются из окружения, чтобы исключить обращение к основной базе приложения.
 - Пароль в `DB_TEST_PASSWORD` должен быть URL-безопасным, так как он подставляется в `TEST_DATABASE_URL`.
 
-Текущие результаты: **335 unit passed**, **86 integration passed**.
+Итоговый прогон Stage 7 (2027-01-02): unit — **342 passed**, integration — **136 passed** (включая все 50 тестов Phase 7), всего — **478 passed**, `alembic check` без расхождений.
+
+Исторические результаты этапов (не единый итоговый прогон, не суммировать): Stage 1 — **432 passed**, Stage 2 — **425 passed**, Stage 3 — **444 passed**, Stage 4 — **472 passed**, Stage 5 — **342 unit passed**. В Stage 6 тесты не запускались.
 
 ## Документация
 

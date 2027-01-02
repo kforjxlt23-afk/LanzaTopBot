@@ -36,7 +36,11 @@ class RequestNumberSequence(Base):
         ),
     )
 
-    year: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    year: Mapped[int] = mapped_column(
+        SmallInteger,
+        primary_key=True,
+        autoincrement=False,
+    )
     last_value: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

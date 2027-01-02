@@ -17,7 +17,9 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.schema import CreateTable
 
 import app.db.models  # noqa: F401
 from app.db.base import Base
@@ -293,12 +295,26 @@ def test_sequence_primary_key_is_smallint_year() -> None:
     year = table.c.year
     assert isinstance(year.type, SmallInteger)
     assert year.primary_key is True
+    assert year.autoincrement is False
     assert year.nullable is False
+    assert year.default is None
+    assert year.server_default is None
     assert "id" not in table.c
     last_value = table.c.last_value
     assert isinstance(last_value.type, Integer)
     assert last_value.nullable is False
     assert last_value.server_default is not None
+
+
+def test_sequence_year_ddl_is_not_serial() -> None:
+    ddl = str(
+        CreateTable(_table("request_number_sequences")).compile(
+            dialect=postgresql.dialect()
+        )
+    ).upper()
+
+    assert "YEAR SMALLINT NOT NULL" in ddl
+    assert "SERIAL" not in ddl
 
 
 def test_timestamp_columns_are_timezone_aware() -> None:

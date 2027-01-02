@@ -2128,7 +2128,7 @@ def test_downgrade_0007_refuses_when_receipts_exist(
         downgrade_database(url, "0006")
     assert "receipts is not empty" in _exception_chain_text(exc_info.value)
 
-    assert _scalar(url, "SELECT version_num FROM alembic_version") == "0007"
+    assert _scalar(url, "SELECT version_num FROM alembic_version") == "0011"
     assert (
         _scalar(url, "SELECT to_regclass('public.request_payment_summary')")
         is not None
@@ -2177,7 +2177,7 @@ def test_downgrade_0007_refuses_when_receipt_group_history_exists(
         exc_info.value
     )
 
-    assert _scalar(url, "SELECT version_num FROM alembic_version") == "0007"
+    assert _scalar(url, "SELECT version_num FROM alembic_version") == "0011"
     assert (
         _scalar(url, "SELECT to_regclass('public.request_payment_summary')")
         is not None

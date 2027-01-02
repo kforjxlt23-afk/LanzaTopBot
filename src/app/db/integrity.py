@@ -8,6 +8,22 @@ Simple CHECK/UNIQUE/FK constraints are not duplicated here: they are built in
 model declarations through :func:`app.db.constraints.check_in` and standard
 SQLAlchemy constraints. This registry covers only rules that need DDL beyond a
 plain column constraint.
+
+The column registries are descriptive: PostgreSQL triggers and constraints
+remain the source of truth for actual enforcement. They separate:
+
+* ``IMMUTABLE_COLUMNS`` -- fields that no permitted UPDATE can change after
+  insert;
+* ``CONDITIONALLY_MUTABLE_COLUMNS`` -- fields that can change only in a
+  specific status or binding situation;
+* ``INTERNAL_TRIGGER_COLUMNS`` -- fields changed only by an internal trigger
+  mechanism;
+* ``ROW_FROZEN_AFTER_STATUS`` -- final statuses after which the whole row
+  rejects UPDATE.
+
+Synthetic UUID primary keys named ``id`` are excluded from all column
+registries by convention; SQL triggers still protect them where implemented.
+Freely mutable bookkeeping fields such as ``updated_at`` are not enumerated.
 """
 
 from __future__ import annotations
@@ -28,15 +44,13 @@ IMMUTABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "request_finance": ("request_id",),
     "payments": (
         "request_id",
+        "kind",
+        "method",
+        "comment",
         "created_by_type",
         "created_by_client_id",
         "created_by_admin_id",
         "created_at",
-        "confirmed_by_admin_id",
-        "confirmed_at",
-        "voided_by_admin_id",
-        "voided_at",
-        "void_reason",
     ),
     "payment_refunds": (
         "payment_id",
@@ -46,11 +60,49 @@ IMMUTABLE_COLUMNS: dict[str, tuple[str, ...]] = {
         "created_at",
     ),
     "receipts": (
-        "storage_key",
-        "version_no",
-        "receipt_group_id",
         "request_id",
+        "receipt_group_id",
+        "version_no",
+        "storage_key",
+        "original_filename",
+        "mime_type",
+        "size_bytes",
+        "upload_source",
+        "uploaded_by_type",
+        "uploaded_by_client_id",
+        "uploaded_by_admin_id",
+        "uploaded_at",
     ),
+}
+
+CONDITIONALLY_MUTABLE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "payments": (
+        "amount",
+        "status",
+        "confirmed_by_admin_id",
+        "confirmed_at",
+        "voided_by_admin_id",
+        "voided_at",
+        "void_reason",
+    ),
+    "payment_refunds": (
+        "status",
+        "completed_by_admin_id",
+        "completed_at",
+        "cancelled_by_admin_id",
+        "cancelled_at",
+        "cancel_reason",
+    ),
+    "receipts": ("payment_id",),
+}
+
+INTERNAL_TRIGGER_COLUMNS: dict[str, tuple[str, ...]] = {
+    "receipts": ("is_current", "replaced_at"),
+}
+
+ROW_FROZEN_AFTER_STATUS: dict[str, tuple[str, ...]] = {
+    "payments": ("confirmed", "voided"),
+    "payment_refunds": ("completed", "cancelled"),
 }
 
 PROTECTED_FROM_DELETE_TABLES: tuple[str, ...] = (

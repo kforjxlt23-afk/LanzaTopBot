@@ -655,7 +655,17 @@ def test_phase_5_constraints_indexes_trigger_and_no_seed_rows(
         {"tables": list(PHASE5_TABLES)},
     )
     assert {(_text(row[0]), _text(row[1])) for row in triggers} == {
-        ("booking_status_history", "trg_booking_status_history_append_only")
+        ("booking_status_history", "trg_booking_status_history_append_only"),
+        (
+            "booking_status_history",
+            "trg_booking_status_history_truncate_guard",
+        ),
+        ("bookings", "trg_bookings_calendar_links"),
+        ("calendar_entries", "trg_calendar_entries_cross_links"),
+        (
+            "motorcycle_reservations",
+            "trg_motorcycle_reservations_source_links",
+        ),
     }
 
     function_exists = _scalar(
@@ -775,7 +785,10 @@ def test_calendar_entries_link_matrix_time_checks_and_unique(
                 if has_request:
                     request_id = _insert_request(url, ids)
                 if has_booking:
-                    _, booking_id = _create_booking_with_request(url, ids)
+                    if entry_type == "enduro_booking" and has_request:
+                        booking_id = _insert_booking(url, request_id)
+                    else:
+                        _, booking_id = _create_booking_with_request(url, ids)
                 params = {
                     "id": uuid.uuid4(),
                     "entry_type": entry_type,
@@ -936,7 +949,7 @@ def test_motorcycle_reservation_source_matrix_and_period_checks(
     calendar_entry_id = _insert_calendar_entry(
         url,
         location_id=ids["location"],
-        entry_type="manual_note",
+        entry_type="manual_unit_block",
     )
 
     valid_sources = {
@@ -1399,7 +1412,7 @@ def test_phase_5_parent_deletes_are_restricted(
     manual_entry_id = _insert_calendar_entry(
         url,
         location_id=ids["location"],
-        entry_type="manual_note",
+        entry_type="manual_unit_block",
     )
     isolated_location_id = uuid.uuid4()
     _execute(

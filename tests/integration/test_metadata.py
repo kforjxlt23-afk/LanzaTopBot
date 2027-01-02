@@ -58,12 +58,24 @@ def test_alembic_check_reports_no_pending_changes(
     command.check(make_alembic_config(migrated_database_url))
 
 
-def test_only_migrations_through_phase_6_stage_2_exist(migrations_dir: str) -> None:
+def test_only_expected_migrations_exist(migrations_dir: str) -> None:
     config = Config()
     config.set_main_option("script_location", migrations_dir)
     script = ScriptDirectory.from_config(config)
 
     revisions = [revision.revision for revision in script.walk_revisions()]
 
-    assert revisions == ["0007", "0006", "0005", "0004", "0003", "0002", "0001"]
-    assert script.get_current_head() == "0007"
+    assert revisions == [
+        "0011",
+        "0010",
+        "0009",
+        "0008",
+        "0007",
+        "0006",
+        "0005",
+        "0004",
+        "0003",
+        "0002",
+        "0001",
+    ]
+    assert script.get_current_head() == "0011"
